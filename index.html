@@ -10,7 +10,6 @@
 <link rel="apple-touch-icon" href="icons/apple-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<script src="https://accounts.google.com/gsi/client" async defer></script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -519,7 +518,7 @@ async function load(){try{const rows=await Store.cargar();const m=new Map();rows
     if(view==='vLogin')go('vGal');else render()}
   catch(e){if(e.auth)showLogin('');else{toast('No pude leer la planilla: '+(e.message||e));if(view==='vLogin')go('vGal')}}}
 $('#loginBtn').onclick=async()=>{$('#loginErr').textContent='';try{await Store.login();await load()}catch(e){$('#loginErr').textContent=e.message||String(e)}};
-if(Store.logueado()){go('vGal');load()}else if(items.size){go('vGal');toast('Mostrando lo último guardado. Entrá para actualizar.','Entrar',()=>showLogin(''))}else showLogin('');
+if(Store.logueado()){go('vGal');load()}else if(items.size&&!Store.errorLogin()){go('vGal');toast('Mostrando lo último guardado. Entrá para actualizar.','Entrar',()=>showLogin(''))}else showLogin(Store.errorLogin());
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&Store.logueado())cola.then(load)});
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 }

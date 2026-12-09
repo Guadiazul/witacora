@@ -14,45 +14,42 @@
   const COLS = ['id', 'cat', 'title', 'by', 'genre', 'status', 'desc', 'note', 'rec', 'link', 'forWho', 'price', 'rating', 'review', 'doneAt', 'created'];
 
   /* ================= LOGIN ================= */
-  let token = null, tokenExp = 0, tokenClient = null, esperando = null;
+  // Sin ventanas emergentes: se va a la página de Google y vuelve acá con el permiso en la dirección.
+  // (En Google Cloud, el cliente tiene que tener esta página como "URI de redireccionamiento autorizado".)
+  let token = null, tokenExp = 0;
+  const REDIRECT = location.origin + location.pathname.replace(/index\.html$/, '');
+  function guardarToken(t, segs) {
+    token = t; tokenExp = Date.now() + (Number(segs) || 3600) * 1000;
+    try { localStorage.setItem('mf_token', JSON.stringify({ token: token, exp: tokenExp })); } catch (e) {}
+  }
+  let errorLogin = '';
+  (function volviendoDeGoogle() {
+    if (!location.hash || location.hash.length < 2) return;
+    const p = new URLSearchParams(location.hash.slice(1));
+    if (!p.get('access_token') && !p.get('error')) return;
+    let esperado = null; try { esperado = sessionStorage.getItem('wt_state'); sessionStorage.removeItem('wt_state'); } catch (e) {}
+    if (p.get('access_token') && (!esperado || p.get('state') === esperado)) guardarToken(p.get('access_token'), p.get('expires_in'));
+    else if (p.get('error')) errorLogin = p.get('error') === 'access_denied' ? 'No diste permiso en Google.' : 'Google respondió: ' + p.get('error');
+    history.replaceState(null, '', location.pathname + location.search);
+  })();
   try {
     const t = JSON.parse(localStorage.getItem('mf_token') || 'null');
-    if (t && t.exp > Date.now() + 60000) { token = t.token; tokenExp = t.exp; }
+    if (!token && t && t.exp > Date.now() + 60000) { token = t.token; tokenExp = t.exp; }
   } catch (e) {}
 
-  function initAuth() {
-    if (tokenClient || !window.google || !google.accounts) return !!tokenClient;
-    tokenClient = google.accounts.oauth2.initTokenClient({
-      client_id: CONFIG.CLIENT_ID,
-      scope: SCOPE,
-      callback: function (r) {
-        const p = esperando; esperando = null;
-        if (r.error) { if (p) p.rej(new Error(r.error)); return; }
-        token = r.access_token; tokenExp = Date.now() + (Number(r.expires_in) || 3600) * 1000;
-        try { localStorage.setItem('mf_token', JSON.stringify({ token: token, exp: tokenExp })); } catch (e) {}
-        if (p) p.res(token);
-      },
-      error_callback: function (err) {
-        const p = esperando; esperando = null;
-        const t = err && err.type;
-        if (p) p.rej(new Error(t === 'popup_closed' ? 'Cerraste la ventana de Google'
-          : t === 'popup_failed_to_open' ? 'Este navegador no deja abrir la ventana de Google. Abrí la app en Chrome: menú ⋮ → «Abrir en Chrome».'
-          : 'No se pudo iniciar sesión'));
-      },
-    });
-    return true;
-  }
-  // Se llama desde un toque (abre la ventana de Google)
   function login(forzar) {
-    if (!initAuth()) return Promise.reject(new Error('Google todavía no cargó, probá de nuevo en un segundo'));
-    return new Promise(function (res, rej) {
-      esperando = { res: res, rej: rej };
-      tokenClient.requestAccessToken({ prompt: forzar ? 'consent' : '' });
+    const state = Math.random().toString(36).slice(2);
+    try { sessionStorage.setItem('wt_state', state); } catch (e) {}
+    const q = new URLSearchParams({
+      client_id: CONFIG.CLIENT_ID, redirect_uri: REDIRECT, response_type: 'token',
+      scope: SCOPE, include_granted_scopes: 'true', state: state,
     });
+    if (forzar) q.set('prompt', 'consent');
+    location.href = 'https://accounts.google.com/o/oauth2/v2/auth?' + q.toString();
+    return new Promise(function () {}); // la página se va a Google
   }
   function logueado() { return !!token && tokenExp > Date.now() + 30000; }
   function logout() {
-    try { if (token && google.accounts) google.accounts.oauth2.revoke(token, function () {}); } catch (e) {}
     token = null; tokenExp = 0; try { localStorage.removeItem('mf_token'); } catch (e) {}
   }
 
@@ -170,5 +167,5 @@
     return deWikipedia(it.title, [it.by, PISTA[it.cat]].filter(Boolean).join(' '));
   }
 
-  window.Store = { login, logout, logueado, cargar, agregar, guardar, borrar, descripcion };
+  window.Store = { errorLogin: () => errorLogin, login, logout, logueado, cargar, agregar, guardar, borrar, descripcion };
 })();
