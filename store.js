@@ -181,10 +181,45 @@
     }
     return deWikipedia(it.title, [it.by, PISTA[it.cat]].filter(Boolean).join(' '));
   }
+  /* ================= BÚSQUEDA DESDE UNA CAPTURA ================= */
+  function catDeWiki(t) {
+    t = String(t || '').toLowerCase();
+    if (/serie de televisi|serie web|miniserie|telenovela|serie (de )?(animada|dramática|de comedia)|\bserie\b/.test(t)) return 'series';
+    if (/pel[ií]cula|film|largometraje|documental/.test(t)) return 'pelis';
+    if (/[áa]lbum|disco|canci[óo]n|sencillo|banda|grupo musical|cantante|rapero|m[úu]sico|cantautor|dj\b/.test(t)) return 'musica';
+    if (/novela|libro|ensayo|cuento|poemario|historieta|c[óo]mic|manga/.test(t)) return 'libros';
+    return '';
+  }
+  // Devuelve una lista de opciones [{cat, title, by, desc, img, cats, fuente}]
+  async function candidatos(texto) {
+    texto = String(texto || '').trim();
+    if (!texto) return [];
+    const libros = getJSON('https://www.googleapis.com/books/v1/volumes?q=' + enc(texto) + '&maxResults=6&printType=books')
+      .then(j => (j.items || []).map(x => x.volumeInfo || {}).filter(v => v.title).map(v => ({
+        cat: 'libros', title: v.title, by: (v.authors || []).join(' y '), desc: recortar(v.description || ''),
+        img: v.imageLinks ? limpiarImg(v.imageLinks.thumbnail || v.imageLinks.smallThumbnail) : '',
+        cats: (v.categories || []).join(' '), fuente: 'Google Libros', anio: String(v.publishedDate || '').slice(0, 4),
+      }))).catch(() => []);
+    const wiki = getJSON('https://es.wikipedia.org/w/rest.php/v1/search/page?limit=4&q=' + enc(texto))
+      .then(j => Promise.all((j.pages || []).slice(0, 4).map(p =>
+        getJSON('https://es.wikipedia.org/api/rest_v1/page/summary/' + enc(p.key)).then(s => {
+          if (s.type === 'disambiguation' || !s.extract) return null;
+          const img = ((s.originalimage && s.originalimage.width < 1600 ? s.originalimage : s.thumbnail) || {}).source || '';
+          const cat = catDeWiki((s.description || '') + ' ' + s.extract.slice(0, 200));
+          return { cat: cat, title: s.title.replace(/ \((película|serie|álbum|novela|libro|banda)[^)]*\)$/i, ''), by: '', desc: recortar(s.extract),
+            img: cat === 'libros' ? '' : (/^https:/.test(img) ? img : ''), cats: s.description || '', fuente: 'Wikipedia' };
+        }).catch(() => null)))).then(a => a.filter(Boolean)).catch(() => []);
+    const [a, b] = await Promise.all([libros, wiki]);
+    // intercalar: lo más probable de cada fuente primero
+    const out = [];
+    for (let i = 0; i < Math.max(a.length, b.length); i++) { if (b[i] && b[i].cat && b[i].cat !== 'libros') out.push(b[i]); if (a[i]) out.push(a[i]); if (b[i] && (!b[i].cat || b[i].cat === 'libros')) out.push(b[i]); }
+    return out.slice(0, 8);
+  }
+
   async function tapa(it) {
     const r = await descripcion(it);
     return r && r.img ? r : null;
   }
 
-  window.Store = { login, logout, logueado, cargar, agregar, guardar, borrar, descripcion, tapa };
+  window.Store = { login, logout, logueado, cargar, agregar, guardar, borrar, descripcion, tapa, candidatos };
 })();
