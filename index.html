@@ -501,10 +501,14 @@ async function findDescForm(){readEdit();const m=$('#dst'),b=$('#findDesc');if(!
 let tessP=null,shotUrl='',cands=[];
 function loadTess(){if(tessP)return tessP;tessP=new Promise((res,rej)=>{const sc=document.createElement('script');
   sc.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';sc.onload=()=>res(window.Tesseract);sc.onerror=()=>{tessP=null;rej(new Error('No pude cargar el lector de texto'))};document.head.appendChild(sc)});return tessP}
-const UI_RX=/me gusta|comentari|seguir|siguiendo|responder|compartir|traducci|hace \d|\blikes?\b|@|#|www\.|\.com|vistas|reproducci|suscrib|guardar|enviar|mensaje|ver m[áa]s|publicidad|patrocinad|sponsored|follow|reply|share/i;
-function queryDe(data){const ls=(data.lines||[]).map(l=>({t:l.text.replace(/[^\p{L}\p{N}'’:,.\- ]/gu,' ').replace(/\s+/g,' ').trim(),h:l.bbox.y1-l.bbox.y0,y:l.bbox.y0,c:l.confidence}))
-  .filter(l=>l.c>50&&(l.t.match(/\p{L}/gu)||[]).length>=3&&!UI_RX.test(l.t));
-  if(!ls.length)return '';
+const UI_RX=/me gusta|les gusta|comentari|seguir|siguiendo|responder|compartir|traducci|hace \d|\blikes?\b|@|#|www\.|\.com|vistas|reproducci|suscrib|guardar|enviar|mensaje|ver m[áa]s|publicidad|patrocinad|sponsored|follow|reply|share|instagram|tiktok|facebook|comprar|\bm[áa]s$|\d{1,2} de (enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)|^\d{1,2}[:.]\d{2}/i;
+// Devuelve las líneas que parecen texto de verdad (no dibujos ni botones), ordenadas de arriba a abajo
+function lineasDe(data){
+  return (data.lines||[]).map(l=>{const t=l.text.replace(/[^\p{L}\p{N}'’:,.\-¿?¡! ]/gu,' ').replace(/\s+/g,' ').trim();
+      const tk=t.split(' ').filter(Boolean),largos=tk.filter(w=>(w.match(/\p{L}/gu)||[]).length>=3).length;
+      return {t,h:l.bbox.y1-l.bbox.y0,y:l.bbox.y0,c:l.confidence,ok:tk.length&&largos/tk.length>=.5&&largos>=1}})
+    .filter(l=>l.ok&&l.c>=65&&!UI_RX.test(l.t)&&!/^[a-z0-9._]{8,}$/.test(l.t))}
+function queryDe(ls){if(!ls.length)return '';
   const top=ls.slice().sort((a,b)=>b.h-a.h);let pick=[],len=0;
   for(const l of top){if(len>70)break;if(l.h<top[0].h*.55&&pick.length)break;pick.push(l);len+=l.t.length}
   return pick.sort((a,b)=>a.y-b.y).map(l=>l.t).join(' ').replace(/\s+/g,' ').trim().slice(0,90)}
@@ -526,13 +530,15 @@ function showShot(file){if(shotUrl)URL.revokeObjectURL(shotUrl);shotUrl=URL.crea
    <img class="shotimg" src="${shotUrl}" alt="Tu captura">
    <div class="ministat" id="sst">Leyendo la captura… la primera vez tarda un poco más.</div><div class="prog"><i id="spr"></i></div>
    <div class="sqrow"><input id="sq" placeholder="Lo que leí en la imagen" aria-label="Qué buscar"><button class="btn sm" id="sqGo">Buscar</button></div>
+   <div class="gens hide" id="chips" aria-label="Textos que encontré"></div>
    <div class="res" id="res"></div>`);
   pan.dataset.mode='shot';
   $('#sq').addEventListener('keydown',e=>{if(e.key==='Enter')shotSearch(e.target.value)});
   (async()=>{try{const T=await loadTess();if(pan.dataset.mode!=='shot')return;
     const w=await T.createWorker('spa',1,{logger:m=>{const b=$('#spr');if(b&&m.progress!=null)b.style.width=Math.round(m.progress*100)+'%'}});
     const {data}=await w.recognize(file);w.terminate();if(pan.dataset.mode!=='shot')return;
-    const q=queryDe(data);$('#spr').style.width='100%';
+    const ls=lineasDe(data),q=queryDe(ls);$('#spr').style.width='100%';
+    if(ls.length){const ch=$('#chips');ch.innerHTML='<span class="ministat" style="flex:none;align-self:center">Tocá para sumar o sacar:</span>'+ls.slice(0,10).map(l=>`<button data-chip="${esc(l.t)}" style="--c:var(--acc)" aria-pressed="${q.includes(l.t)}">${esc(l.t)}</button>`).join('');ch.classList.remove('hide')}
     if(!q){$('#sst').textContent='No pude leer texto en la imagen. Escribí el título y tocá Buscar.';$('#sq').focus();return}
     $('#sq').value=q;shotSearch(q)}
    catch(e){$('#sst').textContent=(e.message||'No pude leer la imagen')+'. Escribí el título y tocá Buscar.';$('#sq').focus()}})()}
@@ -540,10 +546,13 @@ async function shotSearch(q){q=String(q||'').trim();if(!q)return;const st=$('#ss
   st.textContent='Buscando “'+q+'”…';res.innerHTML='';
   const mine=[...items.values()].map(it=>({it,x:Math.max(simil(it.title,q),norm(q).includes(norm(it.title))&&norm(it.title).length>=5?.9:0)})).filter(o=>o.x>=.6).sort((a,b)=>b.x-a.x).slice(0,3);
   let list=[];try{list=await Store.candidatos(q)}catch(e){}
+  const pal=norm(q).split(/[^a-z0-9ñ]+/).filter(w=>w.length>=4);
+  const rel=list.filter(c=>{const tt=norm(c.title+' '+c.by);return pal.some(w=>tt.includes(w))});
+  const exact=rel.length>0;if(exact)list=rel;
   if(pan.dataset.mode!=='shot')return;cands=list;
   let h='';
   if(mine.length)h+=`<h4>Ya en tu Witácora</h4>`+mine.map(o=>`<button class="li" data-openit="${esc(o.it.id)}">${cover(o.it,false,true)}<div><b>${esc(o.it.title)}</b><span>${esc(kindOf(o.it))} · ${esc(stLabel(o.it))}</span></div><span class="dup">Ya la tenés</span></button>`).join('');
-  if(list.length)h+=`<h4>¿Es alguno de estos? Tocá el correcto y lo agrego</h4>`+list.map((c,i)=>{const d=dupOf(c.title);const tmp={...c,id:'c'+i,genre:c.cat==='libros'?genreDe(c.cats):''};
+  if(list.length)h+=`<h4>${exact?'¿Es alguno de estos? Tocá el correcto y lo agrego':'No encontré nada exacto. Capaz alguno de estos:'}</h4>`+list.map((c,i)=>{const d=dupOf(c.title);const tmp={...c,id:'c'+i,genre:c.cat==='libros'?genreDe(c.cats):''};
     const cn=c.cat?CM[c.cat].n:'Elegís la categoría';
     return d?`<button class="li" data-openit="${esc(d.id)}">${cover(tmp,false,true)}<div><b>${esc(c.title)}</b><span>${esc([c.by,c.anio].filter(Boolean).join(' · '))}</span><span class="src">${esc(c.fuente)}</span></div><span class="dup">Ya la tenés</span></button>`
      :`<button class="li" data-pick="${i}">${cover(tmp,false,true)}<div><b>${esc(c.title)}</b><span>${esc([c.by,c.anio].filter(Boolean).join(' · ')||cn)}</span><span class="src">${esc(cn)} · ${esc(c.fuente)}</span></div><span style="font-size:22px;color:var(--acc)">+</span></button>`}).join('');
@@ -565,6 +574,8 @@ pan.addEventListener('click',async e=>{const t=e.target.closest('button');if(!t)
   if(t.dataset.close!==undefined)return close();
   if(t.id==='findDesc')return findDescForm();
   if(t.id==='sqGo')return shotSearch($('#sq').value);
+  if(t.dataset.chip!==undefined){const on=t.getAttribute('aria-pressed')!=='true';t.setAttribute('aria-pressed',on);
+    $('#sq').value=[...document.querySelectorAll('#chips [data-chip]')].filter(b=>b.getAttribute('aria-pressed')==='true').map(b=>b.dataset.chip).join(' ');return shotSearch($('#sq').value)}
   if(t.dataset.pick!==undefined)return pickCand(+t.dataset.pick);
   if(t.dataset.manual!==undefined){const q=$('#sq')?$('#sq').value:'';showEdit(null);if(q){$('#ft').value=q}return}
   if(t.dataset.openit){const id=t.dataset.openit;return showDetail(id)}
