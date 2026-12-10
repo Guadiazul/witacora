@@ -3,7 +3,7 @@
  *
  * Planilla "Witácora", pestaña "Cosas", una fila por cosa:
  *  A ID · B Categoría · C Título · D Autor / creador · E Género · F Estado · G Descripción · H Nota
- *  I Recomendado por · J Link · K Para quién · L Precio · M Puntaje · N Reseña · O Fecha hecho · P Creado
+ *  I Recomendado por · J Link · K Para quién · L Precio · M Puntaje · N Reseña · O Fecha hecho · P Creado · Q Tapa (link)
  *
  * El login es el mismo de WASTOS (mismo sitio y mismo cliente de Google): si entraste en una, sirve para la otra.
  */
@@ -11,7 +11,7 @@
   const SCOPE = 'https://www.googleapis.com/auth/spreadsheets';
   const BASE = 'https://sheets.googleapis.com/v4/spreadsheets/';
   const HOJA = 'Cosas';
-  const COLS = ['id', 'cat', 'title', 'by', 'genre', 'status', 'desc', 'note', 'rec', 'link', 'forWho', 'price', 'rating', 'review', 'doneAt', 'created'];
+  const COLS = ['id', 'cat', 'title', 'by', 'genre', 'status', 'desc', 'note', 'rec', 'link', 'forWho', 'price', 'rating', 'review', 'doneAt', 'created', 'img'];
 
   /* ================= LOGIN ================= */
   let token = null, tokenExp = 0, tokenClient = null, esperando = null;
@@ -92,7 +92,7 @@
   async function cargar() {
     const [meta, vals] = await Promise.all([
       sheetId == null ? req('GET', BASE + sid() + '?fields=sheets.properties') : null,
-      req('GET', BASE + sid() + '/values/' + enc(HOJA + '!A2:P') + '?valueRenderOption=UNFORMATTED_VALUE'),
+      req('GET', BASE + sid() + '/values/' + enc(HOJA + '!A2:Q') + '?valueRenderOption=UNFORMATTED_VALUE'),
     ]);
     if (meta) {
       const s = (meta.sheets || []).find(s => s.properties.title === HOJA);
@@ -108,12 +108,12 @@
     return i < 1 ? -1 : i + 1; // número de fila (1 = encabezado)
   }
   async function agregar(it) {
-    await req('POST', BASE + sid() + '/values/' + enc(HOJA + '!A:P') + ':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS', { values: [aFila(it)] });
+    await req('POST', BASE + sid() + '/values/' + enc(HOJA + '!A:Q') + ':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS', { values: [aFila(it)] });
   }
   async function guardar(it) {
     const f = await filaDe(it.id);
     if (f < 0) return agregar(it);
-    await req('PUT', BASE + sid() + '/values/' + enc(HOJA + '!A' + f + ':P' + f) + '?valueInputOption=RAW', { values: [aFila(it)] });
+    await req('PUT', BASE + sid() + '/values/' + enc(HOJA + '!A' + f + ':Q' + f) + '?valueInputOption=RAW', { values: [aFila(it)] });
   }
   async function borrar(id) {
     const f = await filaDe(id);
@@ -137,13 +137,19 @@
     if (!r.ok) throw new Error('HTTP ' + r.status);
     return r.json();
   }
+  function limpiarImg(u) {
+    return String(u || '').replace(/^http:/, 'https:').replace(/&edge=curl/g, '');
+  }
   async function deLibros(titulo, autor) {
     const q = 'intitle:' + titulo + (autor ? ' inauthor:' + autor.split(/ y |,/)[0] : '');
     for (const extra of ['&langRestrict=es', '']) {
       try {
         const j = await getJSON('https://www.googleapis.com/books/v1/volumes?q=' + enc(q) + '&maxResults=8&printType=books' + extra);
-        const v = (j.items || []).map(x => x.volumeInfo || {}).find(v => v.description && v.description.length > 60);
-        if (v) return { desc: recortar(v.description), by: (v.authors || []).join(' y '), fuente: 'Google Libros' };
+        const vs = (j.items || []).map(x => x.volumeInfo || {});
+        const v = vs.find(v => v.description && v.description.length > 60);
+        const im = vs.find(v => v.imageLinks && (v.imageLinks.thumbnail || v.imageLinks.smallThumbnail));
+        const img = im ? limpiarImg(im.imageLinks.thumbnail || im.imageLinks.smallThumbnail) : '';
+        if (v || img) return { desc: v ? recortar(v.description) : '', by: ((v || im).authors || []).join(' y '), img: img, fuente: 'Google Libros' };
       } catch (e) {}
     }
     return null;
@@ -157,18 +163,28 @@
       if (!p) return null;
       const s = await getJSON('https://es.wikipedia.org/api/rest_v1/page/summary/' + enc(p.key));
       if (s.type === 'disambiguation' || !s.extract) return null;
-      return { desc: recortar(s.extract), fuente: 'Wikipedia' };
+      const img = ((s.originalimage && s.originalimage.width < 1600 ? s.originalimage : s.thumbnail) || {}).source || '';
+      return { desc: recortar(s.extract), img: /^https:/.test(img) ? img : '', fuente: 'Wikipedia' };
     } catch (e) { return null; }
   }
   const PISTA = { pelis: 'película', series: 'serie de televisión', musica: 'álbum', libros: 'libro' };
-  // Devuelve {desc, fuente, by?} o null
+  // Devuelve {desc, img, fuente, by?} o null. Para libros, la tapa sale solo de Google Libros
+  // (en Wikipedia la foto de un libro suele ser la del autor).
   async function descripcion(it) {
     if (!it.title) return null;
     if (it.cat === 'libros') {
-      return (await deLibros(it.title, it.by)) || (await deWikipedia(it.title, (it.by || '') + ' libro'));
+      const g = await deLibros(it.title, it.by);
+      if (g && g.desc) return g;
+      const w = await deWikipedia(it.title, (it.by || '') + ' libro');
+      if (w) return Object.assign(w, { img: g ? g.img : '' });
+      return g;
     }
     return deWikipedia(it.title, [it.by, PISTA[it.cat]].filter(Boolean).join(' '));
   }
+  async function tapa(it) {
+    const r = await descripcion(it);
+    return r && r.img ? r : null;
+  }
 
-  window.Store = { login, logout, logueado, cargar, agregar, guardar, borrar, descripcion };
+  window.Store = { login, logout, logueado, cargar, agregar, guardar, borrar, descripcion, tapa };
 })();

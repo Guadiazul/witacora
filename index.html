@@ -106,7 +106,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .cover .k{font-size:11px;font-weight:700;letter-spacing:.02em;opacity:.85}
 .cover .t{font-family:"DM Serif Display",serif;font-size:25px;line-height:1.05;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
 .cover .b{font-size:13px;opacity:.9}
-.cv img{width:100%;height:100%;object-fit:cover;display:block}
+.cv img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;background:var(--c)}
 .badge{position:absolute;top:8px;right:8px;background:#000a;color:#fff;font-size:11px;font-weight:700;border-radius:99px;padding:3px 8px}
 .nav{position:absolute;top:50%;translate:0 -50%;width:44px;height:44px;border-radius:50%;background:var(--card);border:1px solid var(--line);box-shadow:var(--shadow);font-size:20px;display:grid;place-items:center}
 .nav.p{left:max(8px,calc(50% - 360px))}.nav.n{right:max(8px,calc(50% - 360px))}
@@ -304,14 +304,29 @@ function put(it,isNew){items.set(it.id,it);render();sync(()=>isNew?Store.agregar
 function del(it){items.delete(it.id);render();lastDel=it;sync(()=>Store.borrar(it.id),'No se pudo borrar');
   toast('Borrado: '+it.title,'Deshacer',()=>{if(lastDel)put(lastDel,true)})}
 
-async function autoDesc(id){const it=items.get(id);if(!it||it.desc||!AUTO.includes(it.cat))return;
-  const r=await Store.descripcion(it);const cur=items.get(id);if(!r||!cur||cur.desc)return;
-  const n={...cur,desc:r.desc};if(!n.by&&r.by)n.by=r.by;put(n);toast('Le agregué una descripción ('+r.fuente+')');
-  if(pan.dataset.mode==='detail'&&pan.dataset.id===id)showDetail(id)}
+async function autoDesc(id,quiet){const it=items.get(id);if(!it||(it.desc&&it.img)||!AUTO.includes(it.cat))return false;
+  let r=null;try{r=await Store.descripcion(it)}catch(e){}
+  const cur=items.get(id);if(!r||!cur)return false;
+  const n={...cur};const added=[];
+  if(!n.desc&&r.desc){n.desc=r.desc;added.push('descripción')}
+  if(!n.img&&r.img){n.img=r.img;added.push('tapa')}
+  if(!n.by&&r.by)n.by=r.by;
+  if(!added.length)return false;
+  put(n);if(!quiet)toast('Le agregué '+added.join(' y ')+' ('+r.fuente+')');
+  if(pan.dataset.mode==='detail'&&pan.dataset.id===id)showDetail(id);return true}
+/* busca de a una las tapas que faltan (una sola vez por cosa) */
+let filling=false;
+async function fillCovers(){if(filling||!Store.logueado())return;filling=true;
+  let tried={};try{tried=JSON.parse(localStorage.getItem('witacora-tapas')||'{}')}catch(e){}
+  const todo=[...items.values()].filter(i=>!i.img&&AUTO.includes(i.cat)&&!tried[i.id]).slice(0,40);
+  let n=0;
+  for(const it of todo){tried[it.id]=1;try{localStorage.setItem('witacora-tapas',JSON.stringify(tried))}catch(e){}
+    if(await autoDesc(it.id,true))n++;await new Promise(r=>setTimeout(r,900))}
+  filling=false;if(n)toast('Encontré '+n+(n===1?' tapa':' tapas')+'. Si alguna no es, cambiala desde Editar.')}
 
 /* ---------- portada ---------- */
 function cover(it,badge,still){const c={c:colorOf(it),n:kindOf(it)};const tg=still?'div':'button';
-  return `<div class="cv" style="--c:${c.c}" data-id="${esc(it.id)}"><${tg} class="face" ${still?'':`aria-label="${esc(it.title)}"`} style="position:relative;display:block"><div class="cover"><span class="k">${esc(c.n)}</span><span class="t">${esc(it.title)}</span><span class="b">${esc(it.by||'')}</span></div>${badge&&it.rating?`<span class="badge">★ ${it.rating}</span>`:''}</${tg}></div>`}
+  return `<div class="cv" style="--c:${c.c}" data-id="${esc(it.id)}"><${tg} class="face" ${still?'':`aria-label="${esc(it.title)}"`} style="position:relative;display:block"><div class="cover"><span class="k">${esc(c.n)}</span><span class="t">${esc(it.title)}</span><span class="b">${esc(it.by||'')}</span></div>${/^https:\/\//.test(it.img||'')?`<img src="${esc(it.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:''}${badge&&it.rating?`<span class="badge">★ ${it.rating}</span>`:''}</${tg}></div>`}
 
 /* ---------- galería ---------- */
 function filtered(){let a=[...items.values()];
@@ -418,7 +433,7 @@ const gUrl=it=>'https://www.google.com/search?tbm=isch&q='+encodeURIComponent((i
 function showDetail(id){const it=items.get(id);if(!it)return;const cc=CM[it.cat]||CATS[0];
   const sts=ORD.filter(k=>cc.st[k]);const L=safeUrl(it.link);
   open(`<div class="sh"><h2>${esc(cc.n)}</h2><button class="x" data-close aria-label="Cerrar">×</button></div>
-   <div class="detail"><div>${cover(it,false,true)}<div class="photo"><a class="btn ghost sm" href="${esc(gUrl(it))}" target="_blank" rel="noopener">Ver tapa ↗</a></div></div>
+   <div class="detail"><div>${cover(it,false,true)}<div class="photo">${it.img?'':(AUTO.includes(it.cat)?`<button class="btn ghost sm" data-findimg>Buscar tapa</button>`:'')}<a class="btn ghost sm" href="${esc(gUrl(it))}" target="_blank" rel="noopener">${it.img?'Ver en Google ↗':'Ver tapa en Google ↗'}</a></div></div>
     <div><h3 style="font-size:26px">${esc(it.title)}</h3>
     ${it.by?`<div class="kv">${esc(it.by)}</div>`:''}
     ${gOf(it)?`<div class="kv" style="--c:${gOf(it).c}"><span class="tag">${esc(gOf(it).n)}</span></div>`:''}
@@ -442,7 +457,7 @@ function setStatus(it,k){const n={...it,status:k};if(k==='hecho'&&!it.doneAt)n.d
 
 let draft=null;
 function showEdit(id){const it=id?items.get(id):null;
-  draft=it?{...it}:{id:uid(),cat:cat==='todo'?'libros':cat,status:'quiero',genre:cat==='libros'&&gen!=='todos'?gen:'',title:'',by:'',desc:'',note:'',rec:'',link:'',forWho:'',price:'',rating:0,review:'',doneAt:'',created:nowStamp()};
+  draft=it?{...it}:{id:uid(),cat:cat==='todo'?'libros':cat,status:'quiero',genre:cat==='libros'&&gen!=='todos'?gen:'',title:'',by:'',desc:'',note:'',rec:'',link:'',forWho:'',price:'',rating:0,review:'',doneAt:'',created:nowStamp(),img:''};
   drawEdit(!it)}
 function drawEdit(isNew){const d=draft,cc=CM[d.cat];
   open(`<div class="sh"><h2>${isNew?'Nueva anotación':'Editar'}</h2><button class="x" data-close aria-label="Cerrar">×</button></div>
@@ -455,19 +470,21 @@ function drawEdit(isNew){const d=draft,cc=CM[d.cat];
   <label class="f"><span>De qué se trata</span><textarea id="fd" placeholder="${AUTO.includes(d.cat)?'Si lo dejás vacío, la busco sola al guardar':'Una línea para acordarte qué es'}">${esc(d.desc)}</textarea></label>
   ${AUTO.includes(d.cat)?`<button class="btn ghost sm" id="findDesc" style="margin-top:8px">Buscar descripción ahora</button> <span class="ministat" id="dst"></span>`:''}
   ${['comprar','casa','regalos','manual'].includes(d.cat)?`<div class="two">${d.cat==='regalos'?'':`<label class="f"><span>Para quién</span><input id="fw" value="${esc(d.forWho)}" placeholder="Para mí, para mamá…"></label>`}<label class="f"><span>Precio aprox.</span><input id="fp" value="${esc(d.price)}"></label></div>`:''}
+ <label class="f"><span>Link de la tapa (opcional)</span><input id="fi" value="${esc(d.img||'')}" placeholder="https://… (en Google Imágenes: mantené apretada la imagen → Copiar dirección)" inputmode="url"></label>
   <label class="f"><span>Link</span><input id="fl" value="${esc(d.link)}" placeholder="https://…" inputmode="url"></label>
   <label class="f"><span>Nota</span><textarea id="fn" placeholder="Por qué te interesó, dónde lo viste…">${esc(d.note)}</textarea></label>
   <div class="foot"><button class="btn" id="save">Guardar</button></div>`);
   pan.dataset.mode='edit';delete pan.dataset.id}
 function readEdit(){const v=s=>{const e=$(s);return e?e.value.trim():undefined};
   const o={cat:v('#fc'),title:v('#ft'),by:v('#fb'),status:v('#fs'),rec:v('#fr'),link:v('#fl'),note:v('#fn'),desc:v('#fd')};
-  if($('#fw'))o.forWho=v('#fw');if($('#fp'))o.price=v('#fp');if($('#fg'))o.genre=v('#fg');
+  if($('#fw'))o.forWho=v('#fw');if($('#fp'))o.price=v('#fp');if($('#fg'))o.genre=v('#fg');if($('#fi'))o.img=v('#fi');
   Object.assign(draft,o);if(draft.cat!=='libros')draft.genre=''}
 async function findDescForm(){readEdit();const m=$('#dst'),b=$('#findDesc');if(!draft.title){$('#ft').focus();return}
   b.disabled=true;m.textContent='Buscando…';
   const r=await Store.descripcion(draft);b.disabled=false;
   if(!r){m.textContent='No encontré nada. Escribila vos o probá con el autor.';return}
-  draft.desc=r.desc;if(!draft.by&&r.by)draft.by=r.by;drawEdit(!items.has(draft.id));$('#dst').textContent='De '+r.fuente+'. Revisala y editala si querés.'}
+  if(!r.desc&&!r.img){m.textContent='No encontré nada. Escribila vos o probá con el autor.';return}
+  if(r.desc)draft.desc=r.desc;if(!draft.img&&r.img)draft.img=r.img;if(!draft.by&&r.by)draft.by=r.by;drawEdit(!items.has(draft.id));$('#dst').textContent='De '+r.fuente+'. Revisala y editala si querés.'}
 
 pan.addEventListener('change',e=>{
   if(e.target.id==='fc'){readEdit();if(!CM[draft.cat].st[draft.status])draft.status='quiero';drawEdit(!items.has(draft.id))}});
@@ -478,11 +495,13 @@ pan.addEventListener('click',async e=>{const t=e.target.closest('button');if(!t)
     if(draft.status==='hecho'&&!draft.doneAt)draft.doneAt=today();if(draft.status!=='hecho')draft.doneAt='';
     const isNew=!items.has(draft.id);const it={...draft};put(it,isNew);close();
     if(isNew){cat=it.cat;st=it.status;remember();go('vGal');setTimeout(()=>{const c=document.querySelector(`#flow [data-id="${CSS.escape(it.id)}"]`);c&&c.scrollIntoView({inline:'center',block:'nearest'})},80)}
-    if(!it.desc)autoDesc(it.id);
+    if(!it.desc||!it.img)autoDesc(it.id);
     return}
   const id=pan.dataset.id,it=id&&items.get(id);
+  if(t.dataset.findimg!==undefined&&it){t.disabled=true;t.textContent='Buscando…';const r=await Store.tapa(it);
+    if(r){put({...items.get(id),img:r.img});showDetail(id);toast('Tapa de '+r.fuente+'. Si no es, cambiala desde Editar.')}else t.textContent='No encontré tapa';return}
   if(t.dataset.findesc!==undefined&&it){t.disabled=true;t.textContent='Buscando…';const r=await Store.descripcion(it);
-    if(r){put({...items.get(id),desc:r.desc,by:it.by||r.by||''});showDetail(id);toast('Descripción de '+r.fuente)}else{t.textContent='No encontré nada';}return}
+    if(r&&r.desc){const c=items.get(id);put({...c,desc:r.desc,by:c.by||r.by||'',img:c.img||r.img||''});showDetail(id);toast('Descripción de '+r.fuente)}else{t.textContent='No encontré nada';}return}
   if(t.dataset.set&&it){setStatus(it,t.dataset.set);showDetail(id);return}
   if(t.dataset.rate&&it){const n=+t.dataset.rate;put({...it,rating:it.rating===n?0:n});showDetail(id);return}
   if(t.dataset.edit)return showEdit(t.dataset.edit);
@@ -515,7 +534,7 @@ let tt=0;function toast(msg,act,fn){const t=$('#toast');t.innerHTML=`<span>${esc
 
 /* ---------- arranque ---------- */
 function showLogin(msg){close();$('#loginErr').textContent=msg||'';go('vLogin')}
-async function load(){try{const rows=await Store.cargar();const m=new Map();rows.forEach(r=>{const it=fromSheet(r);m.set(it.id,it)});items=m;cacheSave();
+async function load(){try{const rows=await Store.cargar();const m=new Map();rows.forEach(r=>{const it=fromSheet(r);m.set(it.id,it)});items=m;cacheSave();setTimeout(fillCovers,800);
     if(view==='vLogin')go('vGal');else render()}
   catch(e){if(e.auth)showLogin('');else{toast('No pude leer la planilla: '+(e.message||e));if(view==='vLogin')go('vGal')}}}
 $('#loginBtn').onclick=async()=>{$('#loginErr').textContent='';try{await Store.login();await load()}catch(e){$('#loginErr').textContent=e.message||String(e)}};
