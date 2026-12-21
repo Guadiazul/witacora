@@ -88,7 +88,9 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 </style>
 <section class="wrap hide" id="vLogin"><div class="card login">
   <h2>Hola de nuevo</h2><p>Entrá con tu cuenta de Google para abrir tu planilla Witácora. Si ya entraste en WASTOS, es la misma.</p>
-  <button class="btn" id="loginBtn">Entrar con Google</button><div class="err" id="loginErr"></div>
+  <button class="btn" id="loginBtn">Entrar con Google</button>
+  <button id="loginAlt" style="display:block;margin:12px auto 0;background:none;border:0;color:var(--mut);text-decoration:underline;font:inherit;font-size:14px;cursor:pointer">¿No se abre la ventana? Entrar sin ventana</button>
+  <div class="err" id="loginErr"></div>
 </div></section>
 <section class="wrap hide" id="vGal">
   <div class="chips" id="cats" role="toolbar" aria-label="Categorías"></div>
@@ -626,7 +628,8 @@ async function load(){try{const rows=await Store.cargar();const m=new Map();rows
     if(view==='vLogin')go('vGal');else render()}
   catch(e){if(e.auth)showLogin('');else{toast('No pude leer la planilla: '+(e.message||e));if(view==='vLogin')go('vGal')}}}
 $('#loginBtn').onclick=async()=>{$('#loginErr').textContent='';try{await Store.login();await load()}catch(e){$('#loginErr').textContent=e.message||String(e)}};
-if(Store.logueado()){go('vGal');load()}else if(items.size){go('vGal');toast('Mostrando lo último guardado. Entrá para actualizar.','Entrar',()=>showLogin(''))}else showLogin('');
+$('#loginAlt').onclick=()=>Store.redireccion();
+if(Store.logueado()){go('vGal');load()}else if(Store.errorRedir())showLogin(Store.errorRedir());else if(items.size){go('vGal');toast('Mostrando lo último guardado. Entrá para actualizar.','Entrar',()=>showLogin(''))}else showLogin('');
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&Store.logueado())cola.then(load)});
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
