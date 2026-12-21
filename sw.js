@@ -1,6 +1,6 @@
 // Service worker de Witácora: abre rápido, se puede instalar y siempre busca la versión nueva primero.
-const CACHE = 'witacora-v8';
-const ARCHIVOS = ['./', 'index.html', 'config.js', 'store.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/logo.svg'];
+const CACHE = 'witacora-v9';
+const ARCHIVOS = ['./', 'index.html', 'config.js', 'store.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/banner.png', 'icons/favicon-64.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARCHIVOS)).then(() => self.skipWaiting()));
