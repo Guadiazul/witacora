@@ -1,5 +1,5 @@
 // Service worker de Witácora: abre rápido, se puede instalar y siempre busca la versión nueva primero.
-const CACHE = 'witacora-v15';
+const CACHE = 'witacora-v16';
 const ARCHIVOS = ['./', 'index.html', 'config.js', 'store.js', 'wawapps.css', 'wawapps.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/banner.png', 'icons/favicon-64.png'];
 
 self.addEventListener('install', e => {

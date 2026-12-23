@@ -275,9 +275,8 @@ const CATS=[
  {k:'pelis',n:'Películas',c:'#c2364a',by:'Director/a',st:{quiero:'Quiero ver',hecho:'Vista'}},
  {k:'series',n:'Series',c:'#7a3fb0',by:'Plataforma',st:{quiero:'Quiero ver',curso:'Viendo',hecho:'Vista'}},
  {k:'musica',n:'Música',c:'#1f8a8a',by:'Artista',st:{quiero:'Quiero escuchar',hecho:'Escuchado'}},
- {k:'manual',n:'Manualidades',c:'#5e8f2f',by:'Técnica / materiales',st:{quiero:'Quiero hacer',tengo:'Tengo materiales',curso:'Haciendo',hecho:'Hecha'}},
  {k:'comprar',n:'Comprar',c:'#2f5fb3',by:'Dónde',st:{quiero:'Quiero comprar',hecho:'Comprado'}},
- {k:'hacer',n:'Hacer',c:'#b8487f',by:'Dónde / con quién',st:{quiero:'Quiero hacer',hecho:'Hecho'}},
+ {k:'hacer',n:'Hacer y manualidades',al:['Hacer','Manualidades'],c:'#b8487f',by:'Técnica, lugar o con quién',st:{quiero:'Quiero hacer',tengo:'Tengo materiales',curso:'Haciendo',hecho:'Hecho'}},
  {k:'casa',n:'Para la casa',c:'#8a6a3b',by:'Dónde',st:{quiero:'Idea',curso:'En proceso',hecho:'Listo'}},
  {k:'regalos',n:'Para regalar',c:'#d4485a',by:'Para quién',st:{quiero:'Idea',tengo:'Comprado',hecho:'Regalado'}}
 ];
@@ -305,7 +304,7 @@ const fmtD=s=>{const[y,m,d]=String(s).split('-');return d&&m?`${+d}/${+m}/${y.sl
 
 /* planilla <-> app: la planilla guarda nombres legibles, la app usa claves */
 function fromSheet(r){const it={...r};
-  const c=CATS.find(c=>norm(c.n)===norm(r.cat)||c.k===r.cat);it.cat=c?c.k:'libros';
+  const c=CATS.find(c=>norm(c.n)===norm(r.cat)||c.k===r.cat||c.k==='hacer'&&r.cat==='manual'||(c.al||[]).some(a=>norm(a)===norm(r.cat)));it.cat=c?c.k:'libros';
   const g=GL(it.cat).find(g=>norm(g[1])===norm(r.genre)||g[0]===r.genre);it.genre=g?g[0]:'';
   const cc=CM[it.cat];let s=ORD.find(k=>cc.st[k]&&norm(cc.st[k])===norm(r.status));
   if(!s)s=ORD.find(k=>norm(GEN[k])===norm(r.status)||k===r.status||CATS.some(x=>x.st[k]&&norm(x.st[k])===norm(r.status)));
@@ -321,7 +320,7 @@ let items=new Map(),cat='todo',grp=null,st='quiero',query='',view='vGal',lastDel
 try{const s=JSON.parse(localStorage.getItem('witacora-ui')||'{}');if(s.st)st=s.st}catch(e){}
 const remember=()=>{try{localStorage.setItem('witacora-ui',JSON.stringify({st}))}catch(e){}};
 const cacheSave=()=>{try{localStorage.setItem('witacora-cache',JSON.stringify([...items.values()]))}catch(e){}};
-try{(JSON.parse(localStorage.getItem('witacora-cache')||'[]')).forEach(i=>items.set(i.id,i))}catch(e){}
+try{(JSON.parse(localStorage.getItem('witacora-cache')||'[]')).forEach(i=>{if(!CM[i.cat])i.cat=i.cat==='manual'?'hacer':'libros';items.set(i.id,i)})}catch(e){}
 
 /* ---------- guardar en la planilla, de a una operación por vez ---------- */
 let cola=Promise.resolve();
@@ -542,7 +541,7 @@ function drawEdit(isNew){const d=draft,cc=CM[d.cat];
   <label class="f"><span>Me lo recomendó</span><input id="fr" value="${esc(d.rec)}" placeholder="Opcional"></label></div>
   <label class="f"><span>De qué se trata</span><textarea id="fd" placeholder="${AUTO.includes(d.cat)?'Si lo dejás vacío, la busco sola al guardar':'Una línea para acordarte qué es'}">${esc(d.desc)}</textarea></label>
   ${AUTO.includes(d.cat)?`<button class="btn ghost sm" id="findDesc" style="margin-top:8px">Buscar descripción ahora</button> <span class="ministat" id="dst"></span>`:''}
-  ${['comprar','casa','regalos','manual'].includes(d.cat)?`<div class="two">${d.cat==='regalos'?'':`<label class="f"><span>Para quién</span><input id="fw" value="${esc(d.forWho)}" placeholder="Para mí, para mamá…"></label>`}<label class="f"><span>Precio aprox.</span><input id="fp" value="${esc(d.price)}"></label></div>`:''}
+  ${['comprar','casa','regalos','hacer'].includes(d.cat)?`<div class="two">${d.cat==='regalos'?'':`<label class="f"><span>Para quién</span><input id="fw" value="${esc(d.forWho)}" placeholder="Para mí, para mamá…"></label>`}<label class="f"><span>Precio aprox.</span><input id="fp" value="${esc(d.price)}"></label></div>`:''}
  <label class="f"><span>Link de la tapa (opcional)</span><input id="fi" value="${esc(d.img||'')}" placeholder="https://… (en Google Imágenes: mantené apretada la imagen → Copiar dirección)" inputmode="url"></label>
   <label class="f"><span>Link</span><input id="fl" value="${esc(d.link)}" placeholder="https://…" inputmode="url"></label>
   <label class="f"><span>Nota</span><textarea id="fn" placeholder="Por qué te interesó, dónde lo viste…">${esc(d.note)}</textarea></label>
