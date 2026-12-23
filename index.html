@@ -84,9 +84,27 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   <div class="err" id="loginErr"></div>
 </div></section>
 <section class="wrap hide" id="vGal">
-  <div class="chips" id="cats" role="toolbar" aria-label="Categorías"></div>
-  <div class="seg" id="sts" role="toolbar" aria-label="Estado"></div>
-  <div class="gens hide" id="gens" role="toolbar" aria-label="Género"></div>
+<style>
+.crumb{display:flex;align-items:center;gap:10px;margin:6px 0 4px}
+.crumb .back{width:44px;height:44px;flex:none;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.06);font-size:24px;line-height:1;color:var(--ink)}
+.crumb small{display:block;font-size:12px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.crumb h2{font-size:24px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.crumb>div{flex:1}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px}
+@media(min-width:620px){.tiles{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.tile{position:relative;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;min-height:156px;padding:12px 12px 11px;border-radius:18px;text-align:start;color:#fff;background:linear-gradient(150deg,color-mix(in srgb,var(--c) 75%,#5b21b6) 0%,color-mix(in srgb,var(--c) 35%,#1a0f33) 100%);box-shadow:var(--shadow);overflow:hidden}
+.tile b{font-size:18px;font-weight:800;line-height:1.1;position:relative;text-shadow:0 1px 6px #0006}
+.tile span{font-size:13px;opacity:.9;position:relative}
+.tile.vacio{opacity:.55}
+.tile.todos{background:var(--grad)}
+.fan{position:absolute;top:12px;right:12px;display:flex;flex-direction:row-reverse}
+.fan .cv{width:46px;margin-left:-20px;transform:rotate(var(--r,0deg));transition:none}
+.fan .cv .face{border-radius:4px;box-shadow:0 4px 10px #0007}
+.fan .cover{padding:4px 4px 4px 7px}.fan .cover::before{width:4px}.fan .cover .t{font-size:8px;-webkit-line-clamp:4}.fan .cover .k,.fan .cover .b{display:none}
+.sec-h{margin:20px 0 0;font-size:13px;color:var(--mut);font-weight:700}
+</style>
+  <div class="crumb hide" id="crumb"></div>
+  <div class="seg hide" id="sts" role="toolbar" aria-label="Estado"></div>
 
 <style>
 .flowbox{position:relative;margin:14px -16px 0}
@@ -122,6 +140,8 @@ a.btn{text-decoration:none}
 .grid .cover{padding:10px 9px}.grid .cover .t{font-size:16px}.grid .cover .b,.grid .cover .k{font-size:10px}
 </style>
   <input class="search" id="q" type="search" placeholder="Buscar por título, autor o nota…" aria-label="Buscar">
+  <div id="tilesBox"></div>
+  <div id="itemsBox">
   <div class="flowbox" id="flowbox">
     <div class="flow" id="flow" aria-label="Carrusel"></div>
     <button class="nav p" id="prev" aria-label="Anterior">‹</button>
@@ -131,6 +151,7 @@ a.btn{text-decoration:none}
   <div class="empty hide" id="empty"></div>
   <div class="gridhead"><h3 id="gridT">Todo de un vistazo</h3><span class="pill" id="gridN"></span></div>
   <div class="grid" id="grid"></div>
+  </div>
 </section>
 
 <style>
@@ -262,7 +283,11 @@ const CATS=[
 ];
 const CM=Object.fromEntries(CATS.map(c=>[c.k,c]));
 const GENRES=[['novela','Novela','#b8323f'],['cuentos','Cuentos','#d9822b'],['poesia','Poesía y teatro','#8e3fa8'],['filosofia','Filosofía','#2f4f8f'],['politica','Política e historia','#7a4b2a'],['tecno','Tecnología y sociedad','#13808a'],['psico','Psicología','#c2487e'],['ciencia','Ciencia y divulgación','#3f8a3a'],['personal','Desarrollo personal','#a8800f'],['negocios','Negocios y liderazgo','#4a5866'],['infantil','Infantil y juvenil','#2689c4']];
-const GM=Object.fromEntries(GENRES.map(g=>[g[0],{n:g[1],c:g[2]}]));
+const FILM=[['drama','Drama','#7a3fb0'],['comedia','Comedia','#d9822b'],['romance','Romance','#d4485a'],['suspenso','Suspenso y policial','#4a5866'],['terror','Terror','#7a1f2e'],['scifi','Ciencia ficción y fantasía','#13808a'],['accion','Acción y aventura','#b8323f'],['animacion','Animación','#2689c4'],['documental','Documental','#3f8a3a']];
+const MUSIC=[['rock','Rock','#b8323f'],['pop','Pop','#d4485a'],['indie','Indie y alternativo','#7a3fb0'],['folklore','Folklore y raíces','#8a6a3b'],['latino','Latino, afro y reggae','#d9822b'],['jazz','Jazz y blues','#2f4f8f'],['electronica','Electrónica','#13808a'],['hiphop','Hip hop y rap','#3f8a3a'],['clasica','Clásica','#4a5866']];
+const GLIST={libros:GENRES,pelis:FILM,series:FILM,musica:MUSIC};
+const GL=cat=>GLIST[cat]||[];
+const GM=Object.fromEntries([...GENRES,...FILM,...MUSIC].map(g=>[g[0],{n:g[1],c:g[2]}]));
 const GEN={quiero:'Pendientes',tengo:'Lo tengo',curso:'En curso',hecho:'Hechos'};
 const ORD=['quiero','tengo','curso','hecho'];
 const AUTO=['libros','pelis','series','musica'];
@@ -281,20 +306,20 @@ const fmtD=s=>{const[y,m,d]=String(s).split('-');return d&&m?`${+d}/${+m}/${y.sl
 /* planilla <-> app: la planilla guarda nombres legibles, la app usa claves */
 function fromSheet(r){const it={...r};
   const c=CATS.find(c=>norm(c.n)===norm(r.cat)||c.k===r.cat);it.cat=c?c.k:'libros';
-  const g=GENRES.find(g=>norm(g[1])===norm(r.genre)||g[0]===r.genre);it.genre=g?g[0]:'';
+  const g=GL(it.cat).find(g=>norm(g[1])===norm(r.genre)||g[0]===r.genre);it.genre=g?g[0]:'';
   const cc=CM[it.cat];let s=ORD.find(k=>cc.st[k]&&norm(cc.st[k])===norm(r.status));
   if(!s)s=ORD.find(k=>norm(GEN[k])===norm(r.status)||k===r.status||CATS.some(x=>x.st[k]&&norm(x.st[k])===norm(r.status)));
   it.status=s&&cc.st[s]?s:(s==='hecho'?'hecho':'quiero');return it}
 function toSheet(it){return{...it,cat:CM[it.cat].n,genre:GM[it.genre]?GM[it.genre].n:'',status:CM[it.cat].st[it.status]||GEN[it.status]}}
 
-const gOf=it=>it.cat==='libros'&&GM[it.genre]?GM[it.genre]:null;
+const gOf=it=>GL(it.cat).some(g=>g[0]===it.genre)?GM[it.genre]:null;
 const colorOf=it=>(gOf(it)||CM[it.cat]||CATS[0]).c;
 const kindOf=it=>(gOf(it)||CM[it.cat]||CATS[0]).n;
 const stLabel=it=>(CM[it.cat]||CATS[0]).st[it.status]||GEN[it.status]||it.status;
 
-let items=new Map(),cat='todo',st='quiero',gen='todos',query='',view='vGal',lastDel=null;
-try{const s=JSON.parse(localStorage.getItem('witacora-ui')||'{}');if(s.cat)cat=s.cat;if(s.st)st=s.st}catch(e){}
-const remember=()=>{try{localStorage.setItem('witacora-ui',JSON.stringify({cat,st}))}catch(e){}};
+let items=new Map(),cat='todo',grp=null,st='quiero',query='',view='vGal',lastDel=null,depth=0;
+try{const s=JSON.parse(localStorage.getItem('witacora-ui')||'{}');if(s.st)st=s.st}catch(e){}
+const remember=()=>{try{localStorage.setItem('witacora-ui',JSON.stringify({st}))}catch(e){}};
 const cacheSave=()=>{try{localStorage.setItem('witacora-cache',JSON.stringify([...items.values()]))}catch(e){}};
 try{(JSON.parse(localStorage.getItem('witacora-cache')||'[]')).forEach(i=>items.set(i.id,i))}catch(e){}
 
@@ -312,6 +337,7 @@ async function autoDesc(id,quiet){const it=items.get(id);if(!it||(it.desc&&it.im
   const cur=items.get(id);if(!r||!cur)return false;
   const n={...cur};const added=[];
   if(!n.desc&&r.desc){n.desc=r.desc;added.push('descripción')}
+  if(!n.genre&&n.cat!=='libros'&&GL(n.cat).length){const g=genreTxt(n.cat,r.desc);if(g){n.genre=g;added.push('género')}}
   if(!n.img&&r.img){n.img=r.img;added.push('tapa')}
   if(!n.by&&r.by)n.by=r.by;
   if(!added.length)return false;
@@ -332,38 +358,75 @@ function cover(it,badge,still){const c={c:colorOf(it),n:kindOf(it)};const tg=sti
   return `<div class="cv" style="--c:${c.c}" data-id="${esc(it.id)}"><${tg} class="face" ${still?'':`aria-label="${esc(it.title)}"`} style="position:relative;display:block"><div class="cover"><span class="k">${esc(c.n)}</span><span class="t">${esc(it.title)}</span><span class="b">${esc(it.by||'')}</span></div>${/^https:\/\//.test(it.img||'')?`<img src="${esc(it.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:''}${badge&&it.rating?`<span class="badge">★ ${it.rating}</span>`:''}</${tg}></div>`}
 
 /* ---------- galería ---------- */
-function filtered(){let a=[...items.values()];
-  if(cat!=='todo')a=a.filter(i=>i.cat===cat);
-  if(cat==='libros'&&gen!=='todos')a=a.filter(i=>(i.genre||'')===gen);
-  if(query){const q=norm(query);a=a.filter(i=>norm([i.title,i.by,i.note,i.desc,i.rec,i.forWho,kindOf(i)].join(' ')).includes(q))}
-  return a}
-function statusList(){return cat==='todo'?ORD:ORD.filter(k=>CM[cat].st[k])}
+/* ---------- sectores ---------- */
+const PAL=['#d9822b','#c2487e','#2689c4','#3f8a3a','#b8323f','#13808a','#8e3fa8','#a8800f'];
+const hashC=k=>{let h=0;for(const ch of String(k))h=(h*31+ch.charCodeAt(0))|0;return PAL[Math.abs(h)%PAL.length]};
+function personName(k){const it=[...items.values()].find(i=>i.cat==='regalos'&&norm(i.by)===k);return it?it.by.trim():k}
+function grouping(c){
+  if(GL(c).length)return{kind:'genre',t:'por género',key:it=>it.genre||'',name:k=>k?GM[k].n:'Sin género',color:k=>k?GM[k].c:CM[c].c};
+  if(c==='regalos')return{kind:'person',t:'por persona',key:it=>norm(it.by),name:k=>k?personName(k):'Sin persona',color:k=>k?hashC(k):CM[c].c};
+  return{kind:'status',t:'por estado',key:it=>it.status,name:k=>CM[c].st[k]||k,color:k=>({quiero:CM[c].c,tengo:'#2689c4',curso:'#a8800f',hecho:'#3f8a3a'})[k]||CM[c].c}}
 const byNew=(a,b)=>String(b.created).localeCompare(String(a.created));
+function tile(o){const fan=o.items.slice().sort((a,b)=>(b.img?1:0)-(a.img?1:0)||byNew(a,b)).slice(0,3);
+  return `<button class="tile${o.vacio?' vacio':''}${o.cls?' '+o.cls:''}" ${o.attr} style="--c:${o.c}"><div class="fan">${fan.map((it,i)=>`<i style="display:block;margin-left:-20px;transform:rotate(${[7,-4,-13][i]}deg)">${cover(it,false,true)}</i>`).join('')}</div><b>${esc(o.n)}</b><span>${esc(o.sub)}</span></button>`}
+function nav(c,g,how){cat=c;grp=g;curId=null;
+  if(how==='push'){history.pushState({c,g},'');depth++}else if(how==='replace')history.replaceState({c,g},'');
+  render();window.scrollTo(0,0);const f=$('#flow');if(f)f.scrollLeft=0}
+function showItem(it){query='';const q=$('#q');if(q)q.value='';const G=grouping(it.cat);
+  if(cat!==it.cat)nav(it.cat,null,'push');nav(it.cat,G.key(it),'push');
+  setTimeout(()=>{const c=document.querySelector(`#flow [data-id="${CSS.escape(it.id)}"]`);c&&c.scrollIntoView({inline:'center',block:'nearest'})},80)}
+function goBack(){if(depth>0){history.back();return}
+  if(grp!=null)nav(cat,null,'replace');else nav('todo',null,'replace')}
+addEventListener('popstate',e=>{depth=Math.max(0,depth-1);const st0=e.state||{c:'todo',g:null};
+  if(!$('#sheet').classList.contains('hide')){close()}nav(st0.c||'todo',st0.g??null)});
+history.replaceState({c:'todo',g:null},'');
+function statusList(){return cat==='todo'?ORD:ORD.filter(k=>CM[cat].st[k])}
 function renderGal(){
   const all=[...items.values()];
-  $('#cats').innerHTML=[{k:'todo',n:'Todo',c:'var(--ink)'},...CATS].map(c=>{const n=c.k==='todo'?all.length:all.filter(i=>i.cat===c.k).length;
-    return `<button class="chip" style="--c:${c.c}" data-cat="${c.k}" aria-pressed="${cat===c.k}">${c.k==='todo'?'':'<span class="dot"></span>'}${c.n} <small>${n}</small></button>`}).join('');
-  const gb=$('#gens');
-  if(cat==='libros'){const bk=all.filter(i=>i.cat==='libros');const used=GENRES.filter(g=>bk.some(i=>i.genre===g[0]));
-    if(gen!=='todos'&&!used.some(g=>g[0]===gen))gen='todos';
-    gb.innerHTML=`<button data-gen="todos" style="--c:var(--acc2)" aria-pressed="${gen==='todos'}">Todos los géneros</button>`+used.map(g=>`<button data-gen="${g[0]}" style="--c:${g[2]}" aria-pressed="${gen===g[0]}"><i></i>${esc(g[1])}</button>`).join('');
-    gb.classList.toggle('hide',!used.length)}else gb.classList.add('hide');
-  const sl=statusList();if(!sl.includes(st))st=sl[0];
-  const base=filtered();
-  $('#sts').innerHTML=sl.map(k=>{const n=base.filter(i=>i.status===k).length;const l=cat==='todo'?GEN[k]:CM[cat].st[k];
-    return `<button data-st="${k}" aria-pressed="${st===k}">${esc(l)} · ${n}</button>`}).join('');
-  let list=base.filter(i=>i.status===st);
-  list.sort(st==='hecho'?(a,b)=>String(b.doneAt).localeCompare(String(a.doneAt))||byNew(a,b):byNew);
+  const crumb=$('#crumb'),tb=$('#tilesBox'),ib=$('#itemsBox'),sts=$('#sts');
+  $('#q').classList.toggle('hide',cat!=='todo'&&!query);
+  const showTiles=html=>{sts.classList.add('hide');ib.classList.add('hide');tb.classList.remove('hide');tb.innerHTML=html};
+  if(query){crumb.classList.add('hide');const q=norm(query);
+    const res=all.filter(i=>norm([i.title,i.by,i.note,i.desc,i.rec,i.forWho,kindOf(i)].join(' ')).includes(q)).sort(byNew);
+    return showTiles(res.length?`<div class="sec-h">${res.length} resultado${res.length===1?'':'s'}</div><div class="list">${res.slice(0,80).map(rowItem).join('')}</div>`:`<div class="empty"><h2>Nada con “${esc(query)}”</h2><p>Probá con otra palabra.</p></div>`)}
+  if(cat==='todo'){crumb.classList.add('hide');
+    if(!all.length)return showTiles(`<div class="empty"><h2>Tu bitácora está vacía</h2><p>Anotá un libro, una peli o algo que quieras regalar.</p><button class="btn" data-add>+ Agregar la primera</button></div>`);
+    return showTiles(`<div class="tiles">${CATS.map(c=>{const a=all.filter(i=>i.cat===c.k),d=a.filter(i=>i.status==='hecho').length;
+      return tile({attr:`data-go="${c.k}"`,c:c.c,n:c.n,items:a,vacio:!a.length,sub:a.length?`${a.length} · ${d} ${c.st.hecho.toLowerCase()}${d===1||/o$|a$/.test(c.st.hecho)?'':''}`:'Nada todavía'})}).join('')}</div>`)}
+  const C=CM[cat],G=grouping(cat),inCat=all.filter(i=>i.cat===cat);
+  crumb.classList.remove('hide');
+  if(grp==null){
+    crumb.innerHTML=`<button class="back" data-back aria-label="Volver">‹</button><div><small>Witácora</small><h2>${esc(C.n)}</h2></div><span class="pill">${inCat.length}</span>`;
+    if(!inCat.length)return showTiles(`<div class="empty"><h2>Nada en ${esc(C.n.toLowerCase())} todavía</h2><p>Tocá el + para anotar lo primero.</p><button class="btn" data-add>+ Agregar</button></div>`);
+    const m=new Map();for(const it of inCat){const k=G.key(it);if(!m.has(k))m.set(k,[]);m.get(k).push(it)}
+    let keys=[...m.keys()];
+    if(G.kind==='status')keys=ORD.filter(k=>m.has(k));
+    else keys.sort((a,b)=>(a===''?1:0)-(b===''?1:0)||m.get(b).length-m.get(a).length||G.name(a).localeCompare(G.name(b)));
+    const hl=C.st.hecho.toLowerCase();
+    return showTiles(`<div class="sec-h">${esc(C.n)} ${G.t}</div><div class="tiles">`+
+      tile({attr:'data-grp="*"',cls:'todos',c:C.c,n:'Todo',items:inCat,sub:`${inCat.length} · ${inCat.filter(i=>i.status==='hecho').length} ${hl}`})+
+      keys.map(k=>{const a=m.get(k);return tile({attr:`data-grp="${esc(k)}"`,c:G.color(k),n:G.name(k),items:a,sub:G.kind==='status'?`${a.length}`:`${a.length} · ${a.filter(i=>i.status==='hecho').length} ${hl}`})}).join('')+'</div>')}
+  // adentro de una subsección
+  const gname=grp==='*'?'Todo':G.name(grp);
+  const base=grp==='*'?inCat:inCat.filter(i=>G.key(i)===grp);
+  crumb.innerHTML=`<button class="back" data-back aria-label="Volver">‹</button><div><small>Witácora › ${esc(C.n)}</small><h2>${esc(gname)}</h2></div><span class="pill">${base.length}</span>`;
+  tb.classList.add('hide');tb.innerHTML='';ib.classList.remove('hide');
+  let list;
+  if(G.kind==='status'&&grp!=='*'){sts.classList.add('hide');list=base.slice()}
+  else{const sl=statusList();if(!sl.includes(st))st=sl[0];
+    if(!base.some(i=>i.status===st)){const f=sl.find(k=>base.some(i=>i.status===k));if(f)st=f}
+    sts.classList.remove('hide');
+    sts.innerHTML=sl.map(k=>`<button data-st="${k}" aria-pressed="${st===k}">${esc(C.st[k])} · ${base.filter(i=>i.status===k).length}</button>`).join('');
+    list=base.filter(i=>i.status===st)}
+  list.sort(list.every(i=>i.status==='hecho')?(a,b)=>String(b.doneAt).localeCompare(String(a.doneAt))||byNew(a,b):byNew);
   const fb=$('#flowbox'),em=$('#empty');
   if(!list.length){fb.classList.add('hide');$('#cap').innerHTML='';em.classList.remove('hide');
-    const lab=cat==='todo'?GEN[st].toLowerCase():CM[cat].st[st].toLowerCase();
-    em.innerHTML=items.size?`<h2>Nada en “${esc(lab)}”</h2><p>${query?'Nada coincide con la búsqueda.':'Cuando muevas algo a este estado, aparece acá.'}</p>`:
-      `<h2>Tu bitácora está vacía</h2><p>Anotá un libro, una peli o algo que quieras comprar.</p><button class="btn" data-add>+ Agregar la primera</button>`;
-  }else{fb.classList.remove('hide');em.classList.add('hide');
+    em.innerHTML=`<h2>Nada en “${esc((C.st[st]||'').toLowerCase())}”</h2><p>Cuando muevas algo a este estado, aparece acá.</p>`}
+  else{fb.classList.remove('hide');em.classList.add('hide');
     $('#flow').innerHTML=list.map(i=>cover(i,true)).join('');
     curId=null;requestAnimationFrame(()=>{flowFx();setCap()})}
   const g=base.slice().sort((a,b)=>ORD.indexOf(a.status)-ORD.indexOf(b.status)||byNew(a,b));
-  $('#gridT').textContent=cat==='todo'?'Todo de un vistazo':CM[cat].n+' de un vistazo';
+  $('#gridT').textContent=gname+' de un vistazo';
   $('#gridN').textContent=g.length+(g.length===1?' cosa':' cosas');
   $('#grid').innerHTML=g.map(i=>cover(i,true)).join('');
 }
@@ -460,7 +523,8 @@ function setStatus(it,k){const n={...it,status:k};if(k==='hecho'&&!it.doneAt)n.d
 
 let draft=null;
 function showEdit(id){const it=id?items.get(id):null;
-  draft=it?{...it}:{id:uid(),cat:cat==='todo'?'libros':cat,status:'quiero',genre:cat==='libros'&&gen!=='todos'?gen:'',title:'',by:'',desc:'',note:'',rec:'',link:'',forWho:'',price:'',rating:0,review:'',doneAt:'',created:nowStamp(),img:''};
+  const c0=cat==='todo'?'libros':cat,G0=grouping(c0),g0=grp&&grp!=='*'?grp:null;
+  draft=it?{...it}:{id:uid(),cat:c0,status:G0.kind==='status'&&g0?g0:'quiero',genre:G0.kind==='genre'&&g0?g0:'',title:'',by:G0.kind==='person'&&g0?personName(g0):'',desc:'',note:'',rec:'',link:'',forWho:'',price:'',rating:0,review:'',doneAt:'',created:nowStamp(),img:''};
   drawEdit(!it)}
 function drawEdit(isNew){const d=draft,cc=CM[d.cat];
   open(`<div class="sh"><h2>${isNew?'Nueva anotación':'Editar'}</h2><button class="x" data-close aria-label="Cerrar">×</button></div>
@@ -468,7 +532,7 @@ function drawEdit(isNew){const d=draft,cc=CM[d.cat];
   <label class="f"><span>Categoría</span><select id="fc">${CATS.map(c=>`<option value="${c.k}" ${c.k===d.cat?'selected':''}>${c.n}</option>`).join('')}</select></label>
   <label class="f"><span>Título</span><input id="ft" value="${esc(d.title)}" placeholder="¿Qué es?" autocomplete="off"></label>
   <label class="f"><span>${esc(cc.by)}</span><input id="fb" value="${esc(d.by)}"></label>
-  ${d.cat==='libros'?`<label class="f"><span>Género</span><select id="fg"><option value="">Sin género</option>${GENRES.map(g=>`<option value="${g[0]}" ${g[0]===d.genre?'selected':''}>${esc(g[1])}</option>`).join('')}</select></label>`:''}
+  ${GL(d.cat).length?`<label class="f"><span>Género</span><select id="fg"><option value="">Sin género</option>${GL(d.cat).map(g=>`<option value="${g[0]}" ${g[0]===d.genre?'selected':''}>${esc(g[1])}</option>`).join('')}</select></label>`:''}
   <div class="two"><label class="f"><span>Estado</span><select id="fs">${ORD.filter(k=>cc.st[k]).map(k=>`<option value="${k}" ${k===d.status?'selected':''}>${esc(cc.st[k])}</option>`).join('')}</select></label>
   <label class="f"><span>Me lo recomendó</span><input id="fr" value="${esc(d.rec)}" placeholder="Opcional"></label></div>
   <label class="f"><span>De qué se trata</span><textarea id="fd" placeholder="${AUTO.includes(d.cat)?'Si lo dejás vacío, la busco sola al guardar':'Una línea para acordarte qué es'}">${esc(d.desc)}</textarea></label>
@@ -482,7 +546,7 @@ function drawEdit(isNew){const d=draft,cc=CM[d.cat];
 function readEdit(){const v=s=>{const e=$(s);return e?e.value.trim():undefined};
   const o={cat:v('#fc'),title:v('#ft'),by:v('#fb'),status:v('#fs'),rec:v('#fr'),link:v('#fl'),note:v('#fn'),desc:v('#fd')};
   if($('#fw'))o.forWho=v('#fw');if($('#fp'))o.price=v('#fp');if($('#fg'))o.genre=v('#fg');if($('#fi'))o.img=v('#fi');
-  Object.assign(draft,o);if(draft.cat!=='libros')draft.genre=''}
+  Object.assign(draft,o);if(!GL(draft.cat).some(g=>g[0]===draft.genre))draft.genre=''}
 async function findDescForm(){readEdit();const m=$('#dst'),b=$('#findDesc');if(!draft.title){$('#ft').focus();return}
   b.disabled=true;m.textContent='Buscando…';
   const r=await Store.descripcion(draft);b.disabled=false;
@@ -510,6 +574,17 @@ function simil(a,b){a=norm(a).replace(/[^a-z0-9ñ ]/g,' ').replace(/\b(el|la|los
   const bg=s=>{const m=new Map();for(let i=0;i<s.length-1;i++){const k=s.slice(i,i+2);m.set(k,(m.get(k)||0)+1)}return m};
   const A=bg(a),B=bg(b);let n=0;for(const[k,v]of A)n+=Math.min(v,B.get(k)||0);return 2*n/Math.max(1,a.length-1+b.length-1)}
 const dupOf=title=>{let best=null,bs=0;for(const it of items.values()){const x=simil(it.title,title);if(x>bs){bs=x;best=it}}return bs>=.78?best:null};
+function genreTxt(cat,t){t=norm(t);if(!t)return '';
+  if(cat==='pelis'||cat==='series'){
+    if(/animad|animaci/.test(t))return 'animacion';if(/documental/.test(t))return 'documental';if(/terror|horror/.test(t))return 'terror';
+    if(/ciencia ficcion|fantas|superheroe/.test(t))return 'scifi';if(/suspenso|thriller|policial|crimen|negro|misterio/.test(t))return 'suspenso';
+    if(/comedia|humor/.test(t))return 'comedia';if(/romantic|romance/.test(t))return 'romance';if(/accion|aventura|belic/.test(t))return 'accion';
+    if(/drama/.test(t))return 'drama';return ''}
+  if(cat==='musica'){
+    if(/hip hop|hip-hop|\brap\b|trap/.test(t))return 'hiphop';if(/electronic|techno|house/.test(t))return 'electronica';if(/jazz|blues/.test(t))return 'jazz';
+    if(/folklor|folclor|chamame|zamba|tango|raices/.test(t))return 'folklore';if(/reggae|samba|cumbia|salsa|latin|afro|bossa|tropical/.test(t))return 'latino';
+    if(/indie|alternativ/.test(t))return 'indie';if(/clasic|orquesta|sinfon|opera/.test(t))return 'clasica';if(/\bpop\b/.test(t))return 'pop';if(/rock|punk|metal/.test(t))return 'rock';return ''}
+  return ''}
 function genreDe(c){c=norm(c);if(!c)return '';
   if(/juvenile|infantil|juvenil/.test(c))return 'infantil';if(/poetry|poesia|drama|teatro/.test(c))return 'poesia';
   if(/philosoph|filosof/.test(c))return 'filosofia';if(/psycholog|psicolog/.test(c))return 'psico';
@@ -545,7 +620,7 @@ async function shotSearch(q){q=String(q||'').trim();if(!q)return;const st=$('#ss
   if(pan.dataset.mode!=='shot')return;cands=list;
   let h='';
   if(mine.length)h+=`<h4>Ya en tu Witácora</h4>`+mine.map(o=>`<button class="li" data-openit="${esc(o.it.id)}">${cover(o.it,false,true)}<div><b>${esc(o.it.title)}</b><span>${esc(kindOf(o.it))} · ${esc(stLabel(o.it))}</span></div><span class="dup">Ya la tenés</span></button>`).join('');
-  if(list.length)h+=`<h4>${exact?'¿Es alguno de estos? Tocá el correcto y lo agrego':'No encontré nada exacto. Capaz alguno de estos:'}</h4>`+list.map((c,i)=>{const d=dupOf(c.title);const tmp={...c,id:'c'+i,genre:c.cat==='libros'?genreDe(c.cats):''};
+  if(list.length)h+=`<h4>${exact?'¿Es alguno de estos? Tocá el correcto y lo agrego':'No encontré nada exacto. Capaz alguno de estos:'}</h4>`+list.map((c,i)=>{const d=dupOf(c.title);const tmp={...c,id:'c'+i,genre:c.cat==='libros'?genreDe(c.cats):genreTxt(c.cat,c.cats+' '+c.desc)};
     const cn=c.cat?CM[c.cat].n:'Elegís la categoría';
     return d?`<button class="li" data-openit="${esc(d.id)}">${cover(tmp,false,true)}<div><b>${esc(c.title)}</b><span>${esc([c.by,c.anio].filter(Boolean).join(' · '))}</span><span class="src">${esc(c.fuente)}</span></div><span class="dup">Ya la tenés</span></button>`
      :`<button class="li" data-pick="${i}">${cover(tmp,false,true)}<div><b>${esc(c.title)}</b><span>${esc([c.by,c.anio].filter(Boolean).join(' · ')||cn)}</span><span class="src">${esc(cn)} · ${esc(c.fuente)}</span></div><span style="font-size:22px;color:var(--acc)">+</span></button>`}).join('');
@@ -553,9 +628,9 @@ async function shotSearch(q){q=String(q||'').trim();if(!q)return;const st=$('#ss
   res.innerHTML=h;
   st.textContent=list.length?(mine.length?'Ojo: algo parecido ya está cargado.':'Encontré '+list.length+' opciones.'):'No encontré nada con eso. Corregí el texto y buscá de nuevo, o anotalo a mano.'}
 function pickCand(i){const c=cands[i];if(!c)return;
-  const it={id:uid(),cat:c.cat||'libros',status:'quiero',genre:c.cat==='libros'?genreDe(c.cats):'',title:c.title,by:c.by||'',desc:c.desc||'',note:'',rec:'',link:'',forWho:'',price:'',rating:0,review:'',doneAt:'',created:nowStamp(),img:c.img||''};
+  const it={id:uid(),cat:c.cat||'libros',status:'quiero',genre:c.cat==='libros'?genreDe(c.cats):genreTxt(c.cat,c.cats+' '+c.desc),title:c.title,by:c.by||'',desc:c.desc||'',note:'',rec:'',link:'',forWho:'',price:'',rating:0,review:'',doneAt:'',created:nowStamp(),img:c.img||''};
   if(!c.cat){draft=it;drawEdit(true);$('#fc').focus();toast('Elegí la categoría y guardá');return}
-  put(it,true);close();cat=it.cat;st='quiero';remember();go('vGal');
+  put(it,true);close();st='quiero';remember();go('vGal');showItem(it);
   setTimeout(()=>{const el=document.querySelector(`#flow [data-id="${CSS.escape(it.id)}"]`);el&&el.scrollIntoView({inline:'center',block:'nearest'})},80);
   if(!it.desc||!it.img)autoDesc(it.id,true);
   toast('Agregado a '+CM[it.cat].n+': '+it.title,'Ver',()=>showDetail(it.id))}
@@ -575,7 +650,7 @@ pan.addEventListener('click',async e=>{const t=e.target.closest('button');if(!t)
   if(t.id==='save'){readEdit();if(!draft.title){$('#ft').focus();$('#ft').placeholder='Poné al menos un título';return}
     if(draft.status==='hecho'&&!draft.doneAt)draft.doneAt=today();if(draft.status!=='hecho')draft.doneAt='';
     const isNew=!items.has(draft.id);const it={...draft};put(it,isNew);close();
-    if(isNew){cat=it.cat;st=it.status;remember();go('vGal');setTimeout(()=>{const c=document.querySelector(`#flow [data-id="${CSS.escape(it.id)}"]`);c&&c.scrollIntoView({inline:'center',block:'nearest'})},80)}
+    if(isNew){st=it.status;remember();go('vGal');showItem(it)}
     if(!it.desc||!it.img)autoDesc(it.id);
     return}
   const id=pan.dataset.id,it=id&&items.get(id);
@@ -591,9 +666,11 @@ pan.addEventListener('click',async e=>{const t=e.target.closest('button');if(!t)
 
 /* ---------- clics generales ---------- */
 document.addEventListener('click',e=>{if(sheet.contains(e.target))return;const t=e.target.closest('button');if(!t)return;
-  if(t.dataset.cat){cat=t.dataset.cat;remember();render();$('#flow').scrollLeft=0;return}
-  if(t.dataset.gen){gen=t.dataset.gen;render();$('#flow').scrollLeft=0;return}
+  if(t.dataset.go){query='';$('#q').value='';return nav(t.dataset.go,null,'push')}
+  if(t.dataset.grp!==undefined){return nav(cat,t.dataset.grp,'push')}
+  if(t.dataset.back!==undefined)return goBack();
   if(t.dataset.st){st=t.dataset.st;remember();render();$('#flow').scrollLeft=0;return}
+  if(t.dataset.v==='vGal'&&view==='vGal'&&cat!=='todo'){depth=0;query='';$('#q').value='';return nav('todo',null,'replace')}
   if(t.dataset.v)return go(t.dataset.v);
   if(t.id==='addBtn'||t.dataset.add!==undefined)return showEdit(null);
   if(t.dataset.skip!==undefined){remSeed++;return renderRem()}
