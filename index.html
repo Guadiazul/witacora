@@ -332,7 +332,9 @@ function put(it,isNew){items.set(it.id,it);render();sync(()=>isNew?Store.agregar
 function del(it){items.delete(it.id);render();lastDel=it;sync(()=>Store.borrar(it.id),'No se pudo borrar');
   toast('Borrado: '+it.title,'Deshacer',()=>{if(lastDel)put(lastDel,true)})}
 
-async function autoDesc(id,quiet){const it=items.get(id);if(!it||(it.desc&&it.img)||!AUTO.includes(it.cat))return false;
+const needGenre=it=>it.cat!=='libros'&&GL(it.cat).length&&!it.genre;
+async function autoDesc(id,quiet){const it=items.get(id);if(!it||(it.desc&&it.img&&!needGenre(it))||!AUTO.includes(it.cat))return false;
+  if(it.desc&&it.img&&needGenre(it)){const g=genreTxt(it.cat,it.desc);if(!g)return false;put({...it,genre:g});if(!quiet)toast('Le puse género: '+GM[g].n);return true}
   let r=null;try{r=await Store.descripcion(it)}catch(e){}
   const cur=items.get(id);if(!r||!cur)return false;
   const n={...cur};const added=[];
@@ -344,6 +346,9 @@ async function autoDesc(id,quiet){const it=items.get(id);if(!it||(it.desc&&it.im
   put(n);if(!quiet)toast('Le agregué '+added.join(' y ')+' ('+r.fuente+')');
   if(pan.dataset.mode==='detail'&&pan.dataset.id===id)showDetail(id);return true}
 /* busca de a una las tapas que faltan (una sola vez por cosa) */
+/* pone género a películas, series y música que tienen descripción pero no género (sin internet) */
+function fillGenres(){let n=0;for(const it of [...items.values()]){if(needGenre(it)&&it.desc){const g=genreTxt(it.cat,it.desc+' '+it.note);if(g){put({...it,genre:g});n++}}}
+  if(n)toast('Les puse género a '+n+(n===1?' cosa':' cosas')+' según su descripción.')}
 let filling=false;
 async function fillCovers(){if(filling||!Store.logueado())return;filling=true;
   let tried={};try{tried=JSON.parse(localStorage.getItem('witacora-tapas')||'{}')}catch(e){}
@@ -355,7 +360,7 @@ async function fillCovers(){if(filling||!Store.logueado())return;filling=true;
 
 /* ---------- portada ---------- */
 function cover(it,badge,still){const c={c:colorOf(it),n:kindOf(it)};const tg=still?'div':'button';
-  return `<div class="cv" style="--c:${c.c}" data-id="${esc(it.id)}"><${tg} class="face" ${still?'':`aria-label="${esc(it.title)}"`} style="position:relative;display:block"><div class="cover"><span class="k">${esc(c.n)}</span><span class="t">${esc(it.title)}</span><span class="b">${esc(it.by||'')}</span></div>${/^https:\/\//.test(it.img||'')?`<img src="${esc(it.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:''}${badge&&it.rating?`<span class="badge">★ ${it.rating}</span>`:''}</${tg}></div>`}
+  return `<div class="cv" style="--c:${c.c}" data-id="${esc(it.id)}"><${tg} class="face" ${still?'':`aria-label="${esc(it.title)}"`} style="position:relative;display:block"><div class="cover"><span class="k">${esc(c.n)}</span><span class="t">${esc(it.title)}</span><span class="b">${esc(it.by||'')}</span></div>${/^https:\/\//.test(it.img||'')?`<img src="${esc(it.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()" onload="if(this.naturalHeight<this.naturalWidth*.85)this.remove()">`:''}${badge&&it.rating?`<span class="badge">★ ${it.rating}</span>`:''}</${tg}></div>`}
 
 /* ---------- galería ---------- */
 /* ---------- sectores ---------- */
@@ -692,7 +697,7 @@ let tt=0;function toast(msg,act,fn){const t=$('#toast');t.innerHTML=`<span>${esc
 
 /* ---------- arranque ---------- */
 function showLogin(msg){close();$('#loginErr').textContent=msg||'';go('vLogin')}
-async function load(){try{const rows=await Store.cargar();const m=new Map();rows.forEach(r=>{const it=fromSheet(r);m.set(it.id,it)});items=m;cacheSave();setTimeout(fillCovers,800);
+async function load(){try{const rows=await Store.cargar();const m=new Map();rows.forEach(r=>{const it=fromSheet(r);m.set(it.id,it)});items=m;cacheSave();fillGenres();setTimeout(fillCovers,800);
     if(view==='vLogin')go('vGal');else render()}
   catch(e){if(e.auth)showLogin('');else{toast('No pude leer la planilla: '+(e.message||e));if(view==='vLogin')go('vGal')}}}
 $('#loginBtn').onclick=async()=>{$('#loginErr').textContent='';try{await Store.login();await load()}catch(e){$('#loginErr').textContent=e.message||String(e)}};

@@ -164,6 +164,14 @@
   function limpiarImg(u) {
     return String(u || '').replace(/^http:/, 'https:').replace(/&edge=curl/g, '');
   }
+  // Imagen de Wikipedia solo si es vertical o cuadrada (póster, tapa de disco). Las anchas suelen ser logos.
+  function imgDe(s) {
+    const o = s.originalimage, t = s.thumbnail;
+    const im = o && o.width < 1600 ? o : (t || o);
+    if (!im || !im.source) return '';
+    if (im.width && im.height && im.height < im.width * 0.85) return '';
+    return im.source;
+  }
   async function deLibros(titulo, autor) {
     const q = 'intitle:' + titulo + (autor ? ' inauthor:' + autor.split(/ y |,/)[0] : '');
     for (const extra of ['&langRestrict=es', '']) {
@@ -187,7 +195,7 @@
       if (!p) return null;
       const s = await getJSON('https://es.wikipedia.org/api/rest_v1/page/summary/' + enc(p.key));
       if (s.type === 'disambiguation' || !s.extract) return null;
-      const img = ((s.originalimage && s.originalimage.width < 1600 ? s.originalimage : s.thumbnail) || {}).source || '';
+      const img = imgDe(s);
       return { desc: recortar(s.extract), img: /^https:/.test(img) ? img : '', fuente: 'Wikipedia' };
     } catch (e) { return null; }
   }
@@ -228,7 +236,7 @@
       .then(j => Promise.all((j.pages || []).slice(0, 4).map(p =>
         getJSON('https://es.wikipedia.org/api/rest_v1/page/summary/' + enc(p.key)).then(s => {
           if (s.type === 'disambiguation' || !s.extract) return null;
-          const img = ((s.originalimage && s.originalimage.width < 1600 ? s.originalimage : s.thumbnail) || {}).source || '';
+          const img = imgDe(s);
           const cat = catDeWiki((s.description || '') + ' ' + s.extract.slice(0, 200));
           return { cat: cat, title: s.title.replace(/ \((película|serie|álbum|novela|libro|banda)[^)]*\)$/i, ''), by: '', desc: recortar(s.extract),
             img: cat === 'libros' ? '' : (/^https:/.test(img) ? img : ''), cats: s.description || '', fuente: 'Wikipedia' };
