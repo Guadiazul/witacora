@@ -5,7 +5,7 @@
  *  A ID · B Categoría · C Título · D Autor / creador · E Género · F Estado · G Descripción · H Nota
  *  I Recomendado por · J Link · K Para quién · L Precio · M Puntaje · N Reseña · O Fecha hecho · P Creado · Q Tapa (link)
  *
- * El login es el mismo de WASTOS (mismo sitio y mismo cliente de Google): si entraste en una, sirve para la otra.
+ * El login es el mismo de Wastos (mismo sitio y mismo cliente de Google): si entraste en una, sirve para la otra.
  */
 (function () {
   const SCOPE = 'https://www.googleapis.com/auth/spreadsheets';
