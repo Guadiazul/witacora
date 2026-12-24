@@ -253,5 +253,32 @@
     return r && r.img ? r : null;
   }
 
-  window.Store = { login, redireccion, errorRedir: () => errorRedir, logout, logueado, cargar, agregar, guardar, borrar, descripcion, tapa, candidatos };
+  /* ================= RECONOCER UNA IMAGEN CON GEMINI (opcional, con la clave de ella) ================= */
+  function aB64(blob) {
+    return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(blob); });
+  }
+  async function reconocer(blob, key, prompt) {
+    const b64 = await aB64(blob);
+    for (const m of ['gemini-2.5-flash', 'gemini-flash-latest', 'gemini-2.0-flash']) {
+      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + m + ':generateContent?key=' + enc(key), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contents: [{ parts: [{ inline_data: { mime_type: blob.type || 'image/jpeg', data: b64 } }, { text: prompt }] }],
+          generationConfig: { responseMimeType: 'application/json', temperature: 0.2 } }),
+      });
+      if (r.status === 404) continue;
+      if (!r.ok) {
+        let det = ''; try { const j = await r.json(); det = (j.error && j.error.message) || ''; } catch (e) {}
+        const e = new Error(r.status === 429 ? 'Gemini llegó al límite gratis por ahora; probá en un rato'
+          : (r.status === 400 || r.status === 403) && /key|API_KEY|permission/i.test(det) ? 'La clave de Gemini no funciona' : 'Gemini respondió ' + r.status);
+        e.detail = det; throw e;
+      }
+      const j = await r.json();
+      const t = (((j.candidates || [])[0] || {}).content || { parts: [] }).parts.map(p => p.text || '').join('');
+      const mm = t.match(/\{[\s\S]*\}/);
+      return mm ? JSON.parse(mm[0]) : null;
+    }
+    throw new Error('No encontré un modelo de Gemini disponible');
+  }
+
+  window.Store = { login, redireccion, errorRedir: () => errorRedir, logout, logueado, cargar, agregar, guardar, borrar, descripcion, tapa, candidatos, reconocer };
 })();

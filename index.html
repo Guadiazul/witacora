@@ -203,6 +203,7 @@ a.btn{text-decoration:none}
   <div class="list" id="favs"></div>
   <div class="sec"><h2 style="font-size:22px">Lo último que terminaste</h2></div>
   <div class="list" id="recent"></div>
+  <div class="card" id="gemCard" style="margin-top:24px"></div>
   <div class="links"><a class="btn ghost sm" id="sheetLink" target="_blank" rel="noopener">Abrir la planilla ↗</a><button class="btn ghost sm" id="reload">Actualizar</button><button class="btn ghost sm" id="logout">Cerrar sesión</button></div>
 </section>
 
@@ -484,9 +485,15 @@ function renderRec(){const all=[...items.values()],y=String(new Date().getFullYe
   $('#catBars').innerHTML=rows.length?rows.map(r=>`<div class="bar"><span>${esc(r.c.n)}</span><div class="tr" style="width:${r.t/mt*100}%"><i style="width:${r.d/r.t*100}%;background:${r.c.c}"></i></div><em>${r.d} de ${r.t}</em></div>`).join(''):'<p style="color:var(--mut)">Todavía no hay nada cargado.</p>';
   $('#favs').innerHTML=rated.sort((a,b)=>b.rating-a.rating||String(b.doneAt).localeCompare(String(a.doneAt))).slice(0,8).map(rowItem).join('')||'<p style="color:var(--mut)">Cuando termines algo, puntualo y aparece acá.</p>';
   $('#recent').innerHTML=done.sort((a,b)=>String(b.doneAt).localeCompare(String(a.doneAt))).slice(0,8).map(rowItem).join('')||'<p style="color:var(--mut)">Nada terminado todavía.</p>';
+  renderGem();
   $('#sheetLink').href='https://docs.google.com/spreadsheets/d/'+CONFIG.SPREADSHEET_ID+'/edit';
 }
 
+function renderGem(){const k=gemKey(),el=$('#gemCard');if(!el)return;
+  el.innerHTML=k?`<b>Reconocer imágenes con IA: activado</b><p class="ministat" style="margin:6px 0 10px">Al cargar desde una captura, Gemini (la IA de Google) mira la imagen y reconoce el libro, la peli o lo que sea. La clave queda guardada solo en este celu.</p><button class="btn ghost sm" id="gemOff">Quitar la clave</button>`
+   :`<b>Reconocer imágenes con IA</b><p class="ministat" style="margin:6px 0 10px">Para que "Cargar desde una captura" reconozca portadas y pósters, y no solo letras. Usa Gemini, la IA de Google, gratis con tu cuenta:</p>
+    <ol class="ministat" style="margin:0 0 10px;padding-left:20px"><li>Entrá a <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="color:var(--acc2)">aistudio.google.com/apikey</a> con tu cuenta de Google.</li><li>Tocá <b>Create API key</b> y copiá la clave (empieza con AIza).</li><li>Pegala acá abajo.</li></ol>
+    <div class="sqrow"><input id="gemIn" placeholder="AIza…" autocomplete="off" aria-label="Clave de Gemini"><button class="btn sm" id="gemSave">Guardar</button></div>`}
 function render(){const y=String(new Date().getFullYear());
   const n=[...items.values()].filter(i=>i.status==='hecho'&&String(i.doneAt).startsWith(y)).length;
   $('#yearPill').textContent=`${n} hecha${n===1?'':'s'} en ${y}`;
@@ -573,6 +580,28 @@ function queryDe(ls){if(!ls.length)return '';
   const top=ls.slice().sort((a,b)=>b.h-a.h);let pick=[],len=0;
   for(const l of top){if(len>70)break;if(l.h<top[0].h*.55&&pick.length)break;pick.push(l);len+=l.t.length}
   return pick.sort((a,b)=>a.y-b.y).map(l=>l.t).join(' ').replace(/\s+/g,' ').trim().slice(0,90)}
+// Pie de foto tipo "Sin lugar para los débiles (2007) - IMDb": es el dato más confiable de una captura
+const SITIOS=/\s*[-–|·]\s*(imdb|wikipedia|goodreads|filmaffinity|letterboxd|netflix|prime video|disney\+?|max|spotify|youtube|amazon|mercado libre|buscalibre|cuspide|yenny)\b.*$/i;
+function pieDe(data){for(const l of (data.lines||[])){const raw=l.text.replace(/\s+/g,' ').trim();
+    if(l.confidence<55)continue;
+    if(/\(\s*(19|20)\d{2}\s*\)/.test(raw)||SITIOS.test(raw)){
+      const t=raw.replace(SITIOS,'').replace(/\(\s*(19|20)\d{2}\s*\)/,'').replace(/[^\p{L}\p{N}'’:,.\-¿?¡! ]/gu,' ').replace(/\s+/g,' ').trim().replace(/[\s\-–|·:,.]+$/,'');
+      if((t.match(/\p{L}/gu)||[]).length>=4)return t}}
+  return ''}
+async function achicar(file,max){try{const bmp=await createImageBitmap(file);const k=Math.min(1,(max||1024)/Math.max(bmp.width,bmp.height));
+  const cv=document.createElement('canvas');cv.width=Math.round(bmp.width*k);cv.height=Math.round(bmp.height*k);
+  cv.getContext('2d').drawImage(bmp,0,0,cv.width,cv.height);return await new Promise(r=>cv.toBlob(b=>r(b||file),'image/jpeg',.85))}catch(e){return file}}
+const gemKey=()=>{try{return localStorage.getItem('witacora-gemini')||''}catch(e){return ''}};
+function gemPrompt(){return `Esta imagen es una captura de pantalla o foto que una persona guardó porque algo le interesó: un libro, una película, una serie, música, algo para comprar, una manualidad, algo para la casa o un regalo. Identificá exactamente de qué obra o cosa se trata, usando todo lo que se ve: portada, póster, actores, logos, textos, sitio web.
+Respondé SOLO un objeto JSON con estas claves:
+{"cat": una de ${JSON.stringify(CATS.map(c=>c.k))} (pelis=películas, musica=música, hacer=manualidades o cosas para hacer, regalos=algo para regalar),
+"title": el título como se conoce en Argentina o en español; si no hay versión en español, el original,
+"original": título original si es distinto, si no "",
+"by": autor/a del libro, director/a de la película, plataforma de la serie, artista del disco, o marca/tienda; "" si no se sabe,
+"year": año si se sabe, si no "",
+"genre": según la categoría, uno de: libros ${JSON.stringify(GENRES.map(g=>g[0]))}, pelis y series ${JSON.stringify(FILM.map(g=>g[0]))}, musica ${JSON.stringify(MUSIC.map(g=>g[0]))}; "" para otras categorías,
+"desc": una o dos frases en español rioplatense sobre de qué trata,
+"seguro": true si estás seguro de qué es, false si es una suposición}`}
 function simil(a,b){a=norm(a).replace(/[^a-z0-9ñ ]/g,' ').replace(/\b(el|la|los|las|un|una|the|a|de)\b/g,' ').replace(/\s+/g,' ').trim();b=norm(b).replace(/[^a-z0-9ñ ]/g,' ').replace(/\b(el|la|los|las|un|una|the|a|de)\b/g,' ').replace(/\s+/g,' ').trim();
   if(!a||!b)return 0;if(a===b)return 1;if(Math.min(a.length,b.length)>=5&&(a.includes(b)||b.includes(a)))return .9;
   const bg=s=>{const m=new Map();for(let i=0;i<s.length-1;i++){const k=s.slice(i,i+2);m.set(k,(m.get(k)||0)+1)}return m};
@@ -606,25 +635,40 @@ function showShot(file){if(shotUrl)URL.revokeObjectURL(shotUrl);shotUrl=URL.crea
    <div class="res" id="res"></div>`);
   pan.dataset.mode='shot';
   $('#sq').addEventListener('keydown',e=>{if(e.key==='Enter')shotSearch(e.target.value)});
+  if(gemKey()){$('#sst').textContent='Reconociendo la imagen con IA…';$('#spr').style.width='40%';
+    (async()=>{try{const small=await achicar(file,1024);const r=await Store.reconocer(small,gemKey(),gemPrompt());
+        if(pan.dataset.mode!=='shot')return;$('#spr').style.width='100%';
+        if(r&&r.title){const c=CM[r.cat]?r.cat:'';const g=c&&GL(c).some(x=>x[0]===r.genre)?r.genre:'';
+          const ai={cat:c,title:String(r.title),by:String(r.by||''),desc:String(r.desc||''),img:'',cats:'',genre:g,anio:String(r.year||''),fuente:r.seguro===false?'IA (no está segura)':'Reconocido con IA',original:String(r.original||'')};
+          const q=(ai.title+' '+(c==='libros'||c==='musica'?ai.by:'')).trim();$('#sq').value=q;return shotSearch(q,ai)}
+        leerTexto(file,'La IA no reconoció qué es. Pruebo leyendo el texto…')}
+      catch(e){if(pan.dataset.mode==='shot')leerTexto(file,(e.message||'La IA no respondió')+'. Pruebo leyendo el texto…')}})();
+    return}
+  leerTexto(file,'')}
+function leerTexto(file,aviso){if(aviso)$('#sst').textContent=aviso;$('#spr').style.width='0';
   (async()=>{try{const T=await loadTess();if(pan.dataset.mode!=='shot')return;
     const w=await T.createWorker('spa',1,{logger:m=>{const b=$('#spr');if(b&&m.progress!=null)b.style.width=Math.round(m.progress*100)+'%'}});
     const {data}=await w.recognize(file);w.terminate();if(pan.dataset.mode!=='shot')return;
-    const ls=lineasDe(data),q=queryDe(ls);$('#spr').style.width='100%';
+    const ls=lineasDe(data),pie=pieDe(data),q=pie||queryDe(ls);$('#spr').style.width='100%';
     if(ls.length){const ch=$('#chips');ch.innerHTML='<span class="ministat" style="flex:none;align-self:center">Tocá para sumar o sacar:</span>'+ls.slice(0,10).map(l=>`<button data-chip="${esc(l.t)}" style="--c:var(--acc)" aria-pressed="${q.includes(l.t)}">${esc(l.t)}</button>`).join('');ch.classList.remove('hide')}
     if(!q){$('#sst').textContent='No pude leer texto en la imagen. Escribí el título y tocá Buscar.';$('#sq').focus();return}
     $('#sq').value=q;shotSearch(q)}
    catch(e){$('#sst').textContent=(e.message||'No pude leer la imagen')+'. Escribí el título y tocá Buscar.';$('#sq').focus()}})()}
-async function shotSearch(q){q=String(q||'').trim();if(!q)return;const st=$('#sst'),res=$('#res');
+async function shotSearch(q,ai){q=String(q||'').trim();if(!q)return;const st=$('#sst'),res=$('#res');
   st.textContent='Buscando “'+q+'”…';res.innerHTML='';
   const mine=[...items.values()].map(it=>({it,x:Math.max(simil(it.title,q),norm(q).includes(norm(it.title))&&norm(it.title).length>=5?.9:0)})).filter(o=>o.x>=.6).sort((a,b)=>b.x-a.x).slice(0,3);
   let list=[];try{list=await Store.candidatos(q)}catch(e){}
   const pal=norm(q).split(/[^a-z0-9ñ]+/).filter(w=>w.length>=4);
   const rel=list.filter(c=>{const tt=norm(c.title+' '+c.by);return pal.some(w=>tt.includes(w))});
-  const exact=rel.length>0;if(exact)list=rel;
+  let exact=rel.length>0;if(exact)list=rel;
+  if(ai){// junta lo que reconoció la IA con la tapa y descripción que se encuentren
+    const ix=list.findIndex(c=>(simil(c.title,ai.title)>=.7||(ai.original&&simil(c.title,ai.original)>=.7))&&(!ai.cat||!c.cat||c.cat===ai.cat));
+    if(ix>=0){const m=list[ix];ai.img=ai.img||m.img;ai.desc=ai.desc||m.desc;ai.by=ai.by||m.by;if(!ai.cat)ai.cat=m.cat;list.splice(ix,1)}
+    list.unshift(ai);exact=true}
   if(pan.dataset.mode!=='shot')return;cands=list;
   let h='';
   if(mine.length)h+=`<h4>Ya en tu Witácora</h4>`+mine.map(o=>`<button class="li" data-openit="${esc(o.it.id)}">${cover(o.it,false,true)}<div><b>${esc(o.it.title)}</b><span>${esc(kindOf(o.it))} · ${esc(stLabel(o.it))}</span></div><span class="dup">Ya la tenés</span></button>`).join('');
-  if(list.length)h+=`<h4>${exact?'¿Es alguno de estos? Tocá el correcto y lo agrego':'No encontré nada exacto. Capaz alguno de estos:'}</h4>`+list.map((c,i)=>{const d=dupOf(c.title);const tmp={...c,id:'c'+i,genre:c.cat==='libros'?genreDe(c.cats):genreTxt(c.cat,c.cats+' '+c.desc)};
+  if(list.length)h+=`<h4>${exact?'¿Es alguno de estos? Tocá el correcto y lo agrego':'No encontré nada exacto. Capaz alguno de estos:'}</h4>`+list.map((c,i)=>{const d=dupOf(c.title);const tmp={...c,id:'c'+i,genre:c.genre||(c.cat==='libros'?genreDe(c.cats):genreTxt(c.cat,c.cats+' '+c.desc))};
     const cn=c.cat?CM[c.cat].n:'Elegís la categoría';
     return d?`<button class="li" data-openit="${esc(d.id)}">${cover(tmp,false,true)}<div><b>${esc(c.title)}</b><span>${esc([c.by,c.anio].filter(Boolean).join(' · '))}</span><span class="src">${esc(c.fuente)}</span></div><span class="dup">Ya la tenés</span></button>`
      :`<button class="li" data-pick="${i}">${cover(tmp,false,true)}<div><b>${esc(c.title)}</b><span>${esc([c.by,c.anio].filter(Boolean).join(' · ')||cn)}</span><span class="src">${esc(cn)} · ${esc(c.fuente)}</span></div><span style="font-size:22px;color:var(--acc)">+</span></button>`}).join('');
@@ -632,7 +676,7 @@ async function shotSearch(q){q=String(q||'').trim();if(!q)return;const st=$('#ss
   res.innerHTML=h;
   st.textContent=list.length?(mine.length?'Ojo: algo parecido ya está cargado.':'Encontré '+list.length+' opciones.'):'No encontré nada con eso. Corregí el texto y buscá de nuevo, o anotalo a mano.'}
 function pickCand(i){const c=cands[i];if(!c)return;
-  const it={id:uid(),cat:c.cat||'libros',status:'quiero',genre:c.cat==='libros'?genreDe(c.cats):genreTxt(c.cat,c.cats+' '+c.desc),title:c.title,by:c.by||'',desc:c.desc||'',note:'',rec:'',link:'',forWho:'',price:'',rating:0,review:'',doneAt:'',created:nowStamp(),img:c.img||''};
+  const it={id:uid(),cat:c.cat||'libros',status:'quiero',genre:c.genre||(c.cat==='libros'?genreDe(c.cats):genreTxt(c.cat,c.cats+' '+c.desc)),title:c.title,by:c.by||'',desc:c.desc||'',note:'',rec:'',link:'',forWho:'',price:'',rating:0,review:'',doneAt:'',created:nowStamp(),img:c.img||''};
   if(!c.cat){draft=it;drawEdit(true);$('#fc').focus();toast('Elegí la categoría y guardá');return}
   put(it,true);close();st='quiero';remember();go('vGal');showItem(it);
   setTimeout(()=>{const el=document.querySelector(`#flow [data-id="${CSS.escape(it.id)}"]`);el&&el.scrollIntoView({inline:'center',block:'nearest'})},80);
@@ -682,6 +726,9 @@ document.addEventListener('click',e=>{if(sheet.contains(e.target))return;const t
     const n=setStatus(it,t.dataset.q);if(t.dataset.q==='hecho'){showDetail(n.id);toast('¡Bien! Ponele un puntaje.')}else renderRem();return}
   if(t.dataset.open)return showDetail(t.dataset.open);
   if(t.id==='reload')return load();
+  if(t.id==='gemSave'){const v=($('#gemIn').value||'').trim();if(!/^AIza[\w-]{20,}$/.test(v)){toast('Esa clave no parece de Gemini: tiene que empezar con AIza');return}
+    try{localStorage.setItem('witacora-gemini',v)}catch(e){}renderGem();toast('Listo: las capturas se reconocen con IA');return}
+  if(t.id==='gemOff'){try{localStorage.removeItem('witacora-gemini')}catch(e){}renderGem();return}
   if(t.id==='logout'){Store.logout();items.clear();try{localStorage.removeItem('witacora-cache')}catch(e){}return showLogin('')}
   const cv=t.closest('.cv');if(cv){const f=t.closest('#flow');
     if(f&&centerCard()!==cv){cv.scrollIntoView({behavior:'smooth',inline:'center',block:'nearest'});return}
